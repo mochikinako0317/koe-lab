@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聞き取りテスト — 声の管</title>
+<meta name="claude:search" content="合成音声の聞き取りテスト。短い日本語の単語を 60 個聞いて、聞こえたとおりにひらがなで書き、人の声らしさを 5 段階で答える。物理模型の音声合成（声の管）の評価用。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#e6eae2, #18201c);
+    --grid: light-dark(#c9d5c6, #26332c);
+    --ink: light-dark(#22324a, #dbe4da);
+    --ink-soft: light-dark(#5b6878, #9aa8a0);
+    --pen: light-dark(#b3302a, #e8665c);
+    --field: light-dark(#f3f5f0, #121915);
+    --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    --gothic: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; color: var(--ink); font: 16px/1.75 var(--gothic);
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    display: flex; justify-content: center;
+  }
+  main { width: min(560px, 100% - 32px); padding: 48px 0 64px; }
+  h1 { font: 700 2rem/1.3 var(--mincho); letter-spacing: 0.12em; margin: 0 0 20px; }
+  p { margin: 0 0 14px; }
+  .soft { color: var(--ink-soft); font-size: 0.875rem; }
+  .sheet { background: var(--field); border: 1px solid var(--ink); padding: 28px 28px 24px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .primary {
+    background: var(--ink); color: var(--field); border: 0; padding: 12px 28px; font-weight: 700; letter-spacing: 0.08em;
+  }
+  .primary:disabled { opacity: 0.35; cursor: default; }
+  .quiet { background: none; border: 0; padding: 12px 8px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .meter { height: 3px; background: var(--grid); margin: 0 0 28px; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--pen); transition: width 0.3s; }
+  .count { font: 500 0.875rem var(--mincho); color: var(--ink-soft); float: right; margin-top: -24px; }
+
+  .play {
+    display: grid; place-items: center; width: 112px; height: 112px; margin: 4px auto 28px; border-radius: 50%;
+    border: 2px solid var(--ink); background: var(--field);
+  }
+  .play svg { width: 40px; height: 40px; fill: var(--ink); margin-left: 6px; }
+  .play.on { border-color: var(--pen); }
+  .play.on svg { fill: var(--pen); }
+
+  label.q { display: block; font: 700 1rem var(--mincho); margin: 0 0 8px; }
+  input[type=text] {
+    width: 100%; font: 1.75rem/1.4 var(--mincho); letter-spacing: 0.1em; padding: 10px 14px;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 0;
+  }
+  .scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0 0 6px; }
+  .scale button {
+    padding: 10px 0; border: 1px solid var(--ink); background: var(--paper); font: 700 1.125rem var(--mincho);
+  }
+  .scale button[aria-pressed=true] { background: var(--ink); color: var(--field); }
+  .ends { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-soft); margin-bottom: 26px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .block { margin-top: 26px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 20px; font-size: 0.9375rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--grid); }
+  th { font: 700 0.875rem var(--mincho); }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .list { columns: 2; font-size: 0.875rem; }
+  .list div { break-inside: avoid; }
+  .list .miss { color: var(--pen); }
+  @media (max-width: 480px) { .sheet { padding: 22px 18px 20px; } h1 { font-size: 1.6rem; } }
+  @media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="intro">
+    <h1>聞き取りテスト</h1>
+    <div class="sheet">
+      <p>短い単語を 60 個聞きます。それぞれ、聞こえたとおりにひらがなで書いて、人の声らしさを 5 段階で選んでください。</p>
+      <p>10 分ほどかかります。イヤホンかヘッドホンで、静かな所でどうぞ。音は何度聞き直してもかまいません。</p>
+      <p class="soft" id="saveNote">答えは 1 問ごとに保存されるので、途中でやめても続きから再開できます。答えはこのページの作成者だけが読み、研究の集計に使います。</p>
+      <div class="row block">
+        <button class="primary" id="startBtn">始める</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="trial" hidden>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+    <div class="count" id="count"></div>
+    <div class="sheet">
+      <button class="play" id="playBtn" aria-label="もう一度聞く">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v17l14-8.5z"/></svg>
+      </button>
+      <label class="q" for="ans">聞こえたとおりに</label>
+      <input type="text" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja" placeholder="ひらがなで">
+      <div class="block">
+        <div class="q" id="natLabel" style="font: 700 1rem var(--mincho); margin-bottom: 8px;">人の声らしさ</div>
+        <div class="scale" role="group" aria-labelledby="natLabel" id="scale"></div>
+        <div class="ends"><span>機械的</span><span>人の声</span></div>
+      </div>
+      <div class="row">
+        <button class="quiet" id="skipBtn">聞き取れない</button>
+        <button class="primary" id="nextBtn" disabled>次へ</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h1>ありがとうございました</h1>
+    <div class="sheet">
+      <p>実は 3 種類の声を混ぜていました。あなたの結果です。</p>
+      <table>
+        <thead><tr><th>声</th><th class="n">正しく書けた</th><th class="n">人の声らしさ</th></tr></thead>
+        <tbody id="summary"></tbody>
+      </table>
+      <p class="soft">「物理の管」は、録音を使わず、喉から唇までの管の空気と音の計算だけで作った声です。「録音から作った合成音」は OpenJTalk（録音した人の声から学習した合成器）です。</p>
+      <div class="list" id="list"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const COND_NAME = { A: '物理の管（学習前）', B: '物理の管（学習後）', C: '録音から作った合成音' };
+const $ = (id) => document.getElementById(id);
+const manifest = await (await fetch('manifest.json')).json();
+const N = manifest.words.length;
+
+let db = null, uid = null, docRef = null, saving = Promise.resolve();
+let state = null;   // { rot, order, trials: [] , started, done }
+
+function newState() {
+  const order = [...Array(N).keys()];
+  for (let i = N - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { v: 1, rot: Math.floor(Math.random() * 3), order, trials: [], started: new Date().toISOString(), done: false };
+}
+const condOf = (wi) => 'ABC'[(wi + state.rot) % 3];
+
+function save() {
+  try { localStorage.setItem('koe-listen', JSON.stringify(state)); } catch {}
+  if (!docRef) return;
+  const snapshot = JSON.parse(JSON.stringify(state));
+  saving = saving.then(() => docRef.set(snapshot)).catch(() => {});
+}
+
+// ---- storage (optional: the test runs without it)
+async function connect() {
+  if (!window.claude?.use) return;
+  const timer = new Promise((r) => setTimeout(() => r(null), 10000));
+  db = await Promise.race([window.claude.use('db'), timer]);
+  const user = db && await Promise.race([window.claude.use('user'), timer]);
+  if (!db || !user) { db = null; return; }
+  uid = await user.id();
+  docRef = db.doc('responses/' + uid);
+  try {
+    const snap = await Promise.race([docRef.get(), timer.then(() => { throw new Error('timeout'); })]);
+    if (snap && snap.exists && !(snap.metadata && snap.metadata.fromCache)) {
+      const d = snap.data();
+      if (d && d.order && d.order.length === N) state = JSON.parse(JSON.stringify(d));
+    }
+  } catch { /* keep local state */ }
+}
+
+try { const s = JSON.parse(localStorage.getItem('koe-listen') || 'null'); if (s && s.order?.length === N) state = s; } catch {}
+const ready = connect().then(() => {
+  if (state && state.trials.length && !state.done) $('startBtn').textContent = `続きから（${state.trials.length + 1} 問目）`;
+  if (state && state.done) showDone();
+});
+if (state && state.trials.length && !state.done) $('startBtn').textContent = `続きから（${state.trials.length + 1} 問目）`;
+
+// ---- trial UI
+const scale = $('scale');
+let nat = 0, plays = 0, t0 = 0, audio = null;
+for (let k = 1; k <= 5; k++) {
+  const b = document.createElement('button');
+  b.textContent = k; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', `${k}（${k === 1 ? '機械的' : k === 5 ? '人の声' : ''}）`);
+  b.onclick = () => { nat = k; [...scale.children].forEach((c, i) => c.setAttribute('aria-pressed', String(i + 1 === k))); update(); };
+  scale.appendChild(b);
+}
+const update = () => { $('nextBtn').disabled = !(nat && $('ans').value.trim()); };
+$('ans').addEventListener('input', update);
+$('ans').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !$('nextBtn').disabled) $('nextBtn').click(); });
+
+const src = (wi) => `stim/${String(wi).padStart(2, '0')}${condOf(wi)}.wav`;
+let nextAudio = null;
+function play() {
+  if (!audio) return;
+  plays++; audio.currentTime = 0; audio.play().catch(() => {});
+}
+$('playBtn').onclick = play;
+
+function showTrial() {
+  const k = state.trials.length;
+  if (k >= N) { state.done = true; save(); return showDone(); }
+  const wi = state.order[k];
+  $('count').textContent = `${k + 1} / ${N}`;
+  $('bar').style.width = `${(k / N) * 100}%`;
+  $('ans').value = ''; nat = 0; plays = 0; update();
+  [...scale.children].forEach((c) => c.setAttribute('aria-pressed', 'false'));
+  audio = nextAudio && nextAudio.dataset.wi == wi ? nextAudio : new Audio(src(wi));
+  audio.dataset.wi = wi;
+  audio.onplay = () => $('playBtn').classList.add('on');
+  audio.onended = audio.onpause = () => $('playBtn').classList.remove('on');
+  if (k + 1 < N) { const w2 = state.order[k + 1]; nextAudio = new Audio(src(w2)); nextAudio.dataset.wi = w2; nextAudio.preload = 'auto'; }
+  t0 = performance.now();
+  play();
+  $('ans').focus({ preventScroll: true });
+}
+
+function record(text) {
+  const wi = state.order[state.trials.length];
+  state.trials.push({ i: wi, c: condOf(wi), text, nat, plays, ms: Math.round(performance.now() - t0) });
+  save(); showTrial();
+}
+$('nextBtn').onclick = () => record($('ans').value.trim());
+$('skipBtn').onclick = () => record('');  // unintelligible; naturalness kept if chosen (0 = none)
+
+$('startBtn').onclick = async () => {
+  if (!state) state = newState();
+  $('intro').hidden = true; $('trial').hidden = false;
+  save(); showTrial();
+};
+
+// ---- results for the listener
+const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/\s/g, '');
+// same long-vowel normalization as py/frontend.py norm_reading (おう→おお, えい→ええ, ー→vowel)
+const ROW = {}; ['あかがさざただなはばぱまやらわゃぁ', 'いきぎしじちぢにひびぴみりぃ', 'うくぐすずつづぬふぶぷむゆるゅぅ', 'えけげせぜてでねへべぺめれぇ', 'おこごそぞとどのほぼぽもよろをょぉ']
+  .forEach((row, k) => { for (const ch of row) ROW[ch] = 'aiueo'[k]; });
+const normReading = (s) => { const out = []; let conv = false;
+  for (let ch of s) { const prev = out.length ? ROW[out[out.length - 1]] : null; let c2 = false;
+    if (ch === 'ー' && prev) ch = 'あいうえお'['aiueo'.indexOf(prev)];
+    else if (ch === 'う' && prev === 'o' && !conv) { ch = 'お'; c2 = true; }
+    else if (ch === 'い' && prev === 'e' && !conv) { ch = 'え'; c2 = true; }
+    out.push(ch); conv = c2; }
+  return out.join(''); };
+function showDone() {
+  $('intro').hidden = true; $('trial').hidden = true; $('done').hidden = false;
+  const by = { A: [0, 0, 0, 0], B: [0, 0, 0, 0], C: [0, 0, 0, 0] };
+  const tb = $('summary'); tb.textContent = '';
+  const list = $('list'); list.textContent = '';
+  for (const t of state.trials) {
+    const w = manifest.words[t.i], ok = normReading(toHira(t.text)) === w.r || t.text === w.w;
+    const b = by[t.c]; b[0]++; b[1] += ok; if (t.nat) { b[2] += t.nat; b[3]++; }
+    const d = document.createElement('div');
+    d.textContent = `${w.w} → ${t.text || '—'}`;
+    if (!ok) d.className = 'miss';
+    list.appendChild(d);
+  }
+  for (const c of 'ABC') {
+    const [n, ok, s, m] = by[c];
+    const tr = document.createElement('tr');
+    for (const [v, cls] of [[COND_NAME[c], ''], [`${ok} / ${n}`, 'n'], [m ? (s / m).toFixed(1) : '—', 'n']]) {
+      const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+}
+</script>
+</body>
+</html>
