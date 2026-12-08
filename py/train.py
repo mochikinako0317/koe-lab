@@ -77,7 +77,7 @@ GLOBAL = [('synth.fricGain', 'box', (0.1, 4)), ('synth.teethGain', 'box', (0, 5)
           ('synth.burstGain', 'box', (0, 0.01)), ('synth.wallGain', 'box', (0, 1.0)), ('synth.compliance', 'box', (2e-4, 3e-3)), ('synth.Rec', 'box', (800, 3000)),
           ('tiers.body', 'box', (15, 90)), ('tiers.tip', 'box', (40, 220)), ('tiers.lips', 'box', (40, 220)),
           ('tiers.velum', 'box', (20, 120)), ('tiers.glot', 'box', (30, 160))]
-NBLOCK = [('N.velum', 'box', (0.05, 1.0)), ('N.dur', 'rel', (0.5, 1.8)), ('N.uvX', 'abs', 1.5), ('N.uvAcMid', 'box', (0, 1.0))]
+NBLOCK = [('N.velum', 'box', (0.05, 1.0)), ('N.dur', 'rel', (0.5, 1.8)), ('N.uvX', 'box', (10.2, 12.5)), ('N.uvAcMid', 'box', (0, 1.0))]
 
 def block_spec(name, full):
     if name.startswith('V'): return vowel_block(name[1])
