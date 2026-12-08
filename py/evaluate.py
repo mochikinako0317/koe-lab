@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from ear import ensure_cuda_env
 ensure_cuda_env()
 import pyopenjtalk
-from frontend import text_to_utt
+from frontend import text_to_utt, norm_reading
 from pool import Pool
 import soundfile as sf
 from scipy.signal import resample_poly
@@ -30,7 +30,7 @@ def kata2hira(s):
 def reading(text):
     text = re.sub(r'[\s、。,.!?！？「」]', '', text)
     if not text: return ''
-    return kata2hira(pyopenjtalk.g2p(text, kana=True)).replace('ー', '')
+    return norm_reading(kata2hira(pyopenjtalk.g2p(text, kana=True)))
 
 
 def lev(a, b):

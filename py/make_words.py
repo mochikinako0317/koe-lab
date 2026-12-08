@@ -2,23 +2,9 @@
 Keep words whose OpenJTalk reading equals the JMdict reading (so accent/phones are trustworthy)."""
 import json, random, re, sys
 import pyopenjtalk
-sys.path.insert(0, 'py'); from frontend import text_to_utt
+sys.path.insert(0, 'py'); from frontend import text_to_utt, norm_reading as norm
 src = json.load(open('../shiritori-lab/data/words.json'))
 def kata2hira(s): return ''.join(chr(ord(c) - 0x60) if 'ァ' <= c <= 'ヶ' else c for c in s)
-ROW = {}
-for v, row in zip('aiueo', ['あかがさざただなはばぱまやらわゃぁ', 'いきぎしじちぢにひびぴみりぃ', 'うくぐすずつづぬふぶぷむゆるゅぅ', 'えけげせぜてでねへべぺめれぇ', 'おこごそぞとどのほぼぽもよろをょぉ']):
-    for ch in row: ROW[ch] = v
-VK = dict(zip('aiueo', 'あいうえお'))
-def norm(s):
-    out = []; conv = False
-    for ch in s:
-        prev = ROW.get(out[-1]) if out else None
-        c2 = False
-        if ch == 'ー' and prev: ch = VK[prev]
-        elif ch == 'う' and prev == 'o' and not conv: ch = 'お'; c2 = True
-        elif ch == 'い' and prev == 'e' and not conv: ch = 'え'; c2 = True
-        out.append(ch); conv = c2
-    return ''.join(out)
 out = []
 for d in src:
     if d.get('s', 99) > 16: continue

@@ -49,6 +49,22 @@ def devoice(groups):
             elif nx is None and m['c'] == 's' and m['v'] == 'u': m['dv'] = True
             if k > 0 and flat[k - 1]['dv']: m['dv'] = False
 
+# --- reading normalisation shared by data prep and evaluation (ー expanded, おう->おお, えい->ええ)
+ROW = {}
+for v, row in zip('aiueo', ['あかがさざただなはばぱまやらわゃぁ', 'いきぎしじちぢにひびぴみりぃ', 'うくぐすずつづぬふぶぷむゆるゅぅ', 'えけげせぜてでねへべぺめれぇ', 'おこごそぞとどのほぼぽもよろをょぉ']):
+    for ch in row: ROW[ch] = v
+VK = dict(zip('aiueo', 'あいうえお'))
+def norm_reading(s):
+    out = []; conv = False
+    for ch in s:
+        prev = ROW.get(out[-1]) if out else None
+        c2 = False
+        if ch == 'ー' and prev: ch = VK[prev]
+        elif ch == 'う' and prev == 'o' and not conv: ch = 'お'; c2 = True
+        elif ch == 'い' and prev == 'e' and not conv: ch = 'え'; c2 = True
+        out.append(ch); conv = c2
+    return ''.join(out)
+
 def utt_kana(utt):
     return ' / '.join(' '.join(''.join((m['c'] or '') + m['v'] for m in ph['moras']) + f"[{ph['accent']}]" for ph in g) for g in utt['groups'])
 

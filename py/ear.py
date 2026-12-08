@@ -46,7 +46,8 @@ def model_path(name):
 
 
 class Ear:
-    def __init__(self, name='small', device='cuda'):
+    def __init__(self, name='small', device='cuda', ctx=500):
+        self.ctx = ctx  # encoder window in mel frames (3000 = Whisper's full 30 s)
         import ctranslate2, tokenizers
         from faster_whisper.feature_extractor import FeatureExtractor
         path = model_path(name)
@@ -94,14 +95,14 @@ class Ear:
         out = np.zeros(len(wavs16))
         for b0 in range(0, len(wavs16), B):
             sub = wavs16[b0:b0 + B]
-            F = self.feats(sub)
+            F = np.ascontiguousarray(self.feats(sub)[:, :, :self.ctx])
             enc = self.model.encode(self.ct2.StorageView.from_array(F), to_cpu=True)
             enc = np.array(enc)
             rows, texts, owner, nfr = [], [], [], []
             for j in range(len(sub)):
                 for c in cands[b0 + j]:
                     rows.append(j); texts.append(self.toks(c)); owner.append(b0 + j)
-                    nfr.append(min(1500, int(len(sub[j]) / 320) + 1))
+                    nfr.append(min(self.ctx // 2, int(len(sub[j]) / 320) + 1))
             E = enc[rows]
             res = self.model.align(self.ct2.StorageView.from_array(np.ascontiguousarray(E)),
                                    self.sot + [self.notime], texts, nfr)

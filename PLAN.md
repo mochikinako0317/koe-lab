@@ -34,9 +34,9 @@
 4. 混同表: どのモーラが何に聞き違えられるか。
 
 ## 進め方（段階）
-- [ ] S1 合成コア（JS）＋ Node で wav 書き出し＋物理テスト
-- [ ] S2 母音の手設定と単語の通し合成（音素列 → ジェスチャー → 音）
-- [ ] S3 耳（Whisper 教師強制スコア、GPU）と評価器（large-v3-turbo）
+- [x] S1 合成コア（JS）＋ Node で wav 書き出し＋物理テスト
+- [x] S2 母音の手設定と単語の通し合成（音素列 → ジェスチャー → 音）
+- [x] S3 耳（Whisper 教師強制スコア、GPU）と評価器（large-v3-turbo）
 - [ ] S4 学習（CMA-ES）: 母音 → 子音 → タイミング
 - [ ] S5 評価・アブレーション・REPORT.md
 - [ ] S6 ブラウザ版（AudioWorklet、声道の断面アニメーション）
@@ -44,3 +44,12 @@
 
 ## 進捗ログ
 - 2026-12-08: テーマ決定、環境（faster-whisper, pyopenjtalk, cma, CUDA 12.4 torch を ~/.local/opt/koe-torch）。
+- 2026-12-08: 一様管 478/1438/2406 Hz（端補正込みで理論どおり）。母音は CMA-ES でフォルマントに合わせた（教科書値）。
+- GPU: PyTorch cu124 の取得が遅すぎたため中止。CTranslate2 を GPU で使い、CUDA 12 ライブラリは futon-asr 環境から読み取り専用で借りる（LD_LIBRARY_PATH）。
+- 耳: Whisper small の教師強制（CT2 align の text_token_probs、EOT は 0 が返るので除外）。
+  - 30 秒窓の log-mel を無音部分を省いて厳密に計算（差 1e-7）。
+  - エンコーダ窓を 5 秒に切っても弁別は保たれる（AUC 0.874 vs 0.885）、10 倍速。学習用はこれ。評価は 30 秒窓の turbo。
+- 単語リスト: JMdict 常用名詞（nf≤16、2〜5 モーラ、OpenJTalk の読みと一致）から train 800 / dev 200 / test 400。
+  - 最初の版は長音を含む語を全部落としていた（OpenJTalk が「ー」を返すため）。正規化を共通化して修正。
+- 基準（dev 200 語, turbo 書き起こし, かな CER）: 手設定の物理モデル 64.5%（完全一致 15%）、OpenJTalk HTS 13.9%（69%）。
+- 学習 round 1 開始（全 26 ブロック × 20 世代）。
