@@ -57,9 +57,12 @@ function drawTract(ctx, W, H, st) {
   // head profile (fixed, stylised)
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const lowY = lo[N_ORAL][1];
   const head = [[-2.6, 2.2], [-2.6, -8], [-2.9, -11.5], [-3.2, -14.5], [-2.0, -17.5], [1.5, -19.6], [5.5, -19.4], [8.4, -17.6],
-    [9.2, -15.6], [9.0, -14.6], [10.6, -13.2], [9.6, -12.6], [lipX + 1.1, roofY - 0.4], [lipX + 1.25, roofY + 0.2]];
-  const jaw = [[lipX + 1.25, roofY + 1.5], [lipX + 1.0, roofY + 2.6], [lipX + 1.4, roofY + 4.2], [lipX - 0.6, roofY + 5.6], [3.6, -3.6], [2.2, -2.2], [2.0, 2.2]];
+    [9.2, -15.6], [9.0, -14.6], [10.6, -13.2], [9.6, -12.6], [lipX + 0.9, roofY - 1.0], [lipX + 1.25, roofY - 0.3], [lipX + 0.7, roofY]];
+  // lower lip and jaw follow the mouth opening
+  const jaw = [[lipX + 0.7, lowY], [lipX + 1.2, lowY + 0.35], [lipX + 0.9, lowY + 1.2], [lipX + 1.3, lowY + 2.7], [lipX - 0.6, lowY + 4.4],
+    [3.6, -3.6], [2.2, -2.2], [2.0, 2.2]];
   // tissue behind the roof / posterior wall
   ctx.beginPath();
   head.forEach((p, k) => { const q = P(p); k ? ctx.lineTo(...q) : ctx.moveTo(...q); });
