@@ -1,7 +1,8 @@
 // Bundle the web app into a single self-contained HTML file: web/dist/index.html
 import * as esbuild from 'esbuild';
 import fs from 'fs';
-const learned = fs.existsSync('params/learned.json') ? fs.readFileSync('params/learned.json', 'utf8') : '{}';
+const LP = process.env.LEARNED || 'params/learned.json';
+const learned = fs.existsSync(LP) ? fs.readFileSync(LP, 'utf8') : '{}';
 const w = await esbuild.build({ entryPoints: ['web/worker.js'], bundle: true, format: 'iife', minify: true, write: false,
   define: { LEARNED: learned } });
 const workerSrc = w.outputFiles[0].text;
