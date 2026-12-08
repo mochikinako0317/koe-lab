@@ -99,11 +99,11 @@ export class Voice {
       Pth: 2.5 * CMH2O,    // phonation threshold pressure
       Pnom: 8 * CMH2O,
       voiceGain: 1.0,
-      aspGain: 0.12,
-      fricGain: 0.9,
-      teethGain: 1.4,
+      aspGain: 0.015,
+      fricGain: 0.08,
+      teethGain: 0.12,
       Rec: 1600,           // critical Reynolds number
-      burstGain: 0.02,
+      burstGain: 0.0015,
       jitter: 0.004, shimmer: 0.03,
     }, opts.k || {});
     // dynamic state
@@ -114,6 +114,7 @@ export class Voice {
     this.prevOut = 0; this.dcX = 0; this.dcY = 0;
     this.lastGlot = 0;
     this.diag = null; // optional diagnostics arrays
+    this.velum = -1; this.lipB = radCoef(this.k.radFc, 3);
     this.updateNose(0);
   }
 
@@ -128,11 +129,14 @@ export class Voice {
       const a1 = this.A[i - 1], a2 = this.A[i];
       this.refl[i] = (a1 - a2) / (a1 + a2);
     }
+    this.lipB = radCoef(this.k.radFc, this.A[N - 1]);
   }
 
   updateNose(velum) {
     const NN = this.NN, k = this.k;
-    this.velum = Math.max(1e-6, velum);
+    velum = Math.max(1e-6, velum);
+    if (velum === this.velum) return;
+    this.velum = velum;
     for (let i = 0; i < NN; i++) {
       // the first sections taper into the velopharyngeal port
       const base = noseShapeCache[i];
@@ -145,63 +149,56 @@ export class Voice {
       const a1 = this.nA[i - 1], a2 = this.nA[i];
       this.nRefl[i] = (a1 - a2) / (a1 + a2);
     }
+    this.noseB = radCoef(this.k.radFc, this.nA[NN - 1]);
   }
 
   // One waveguide step. src: glottal input (pressure-wave units).
   // fricIdx/fricP: dipole pressure source at a junction; teethP at TEETH_IDX.
   step(src, glotRefl, fricIdx, fricP, teethP, burstIdx, burstP) {
     const N = this.N, NN = this.NN;
-    const R = this.R, L = this.L, oR = this.outR, oL = this.outL, rf = this.refl;
-    oR[0] = L[0] * glotRefl + src;
-    // lips: frequency dependent reflection (one-pole lowpass of the incident wave)
-    const rLip = Math.sqrt(this.A[N - 1] / Math.PI);
-    const fc = this.k.radFc * C_SOUND / (2 * Math.PI * Math.max(rLip, 0.05));
-    const b = 1 - Math.exp(-2 * Math.PI * Math.min(fc, 20000) / (SR * OVERSAMPLE));
-    this.lipLP += b * (R[N - 1] - this.lipLP);
-    oL[N] = -this.k.lipLowRefl * this.lipLP;
-    for (let i = 1; i < N; i++) {
-      if (i === VELUM_IDX) continue;
-      const w = rf[i] * (R[i - 1] - L[i]);
-      oR[i] = R[i - 1] + w;
-      oL[i] = L[i] + w;
+    const R = this.R, L = this.L, rf = this.refl, att = this.att, A = this.A;
+    // lip boundary: frequency dependent reflection (one-pole lowpass of incident wave)
+    const lipLP = this.lipLP + this.lipB * (R[N - 1] - this.lipLP);
+    this.lipLP = lipLP;
+    const lipRefl = -this.k.lipLowRefl * lipLP;
+    const lipU = A[N - 1] * (R[N - 1] - lipRefl);
+    // velum three-way junction (old values)
+    const V = VELUM_IDX;
+    const nR = this.nR, nL = this.nL, nrf = this.nRefl, natt = this.nAtt;
+    const al = A[V - 1], ar = A[V], an = this.nA[0];
+    const pj = 2 * (al * R[V - 1] + ar * L[V] + an * nL[0]) / (al + ar + an);
+    const noseIn = pj - nL[0];
+    const L0 = L[0];
+    // fused scatter + propagate, descending; carry = wave entering section i from the right
+    let carry = lipRefl;
+    for (let i = N - 1; i >= 1; i--) {
+      let outR, outL;
+      if (i === V) { outR = pj - L[i]; outL = pj - R[i - 1]; }
+      else { const w = rf[i] * (R[i - 1] - L[i]); outR = R[i - 1] + w; outL = L[i] + w; }
+      if (i === fricIdx) { outR += 0.5 * fricP; outL -= 0.5 * fricP; }
+      if (i === burstIdx) { outR += 0.5 * burstP; outL -= 0.5 * burstP; }
+      if (i === TEETH_IDX && teethP !== 0) { outR += 0.5 * teethP; outL -= 0.5 * teethP; }
+      L[i] = carry * att[i];
+      R[i] = outR * att[i];
+      carry = outL;
     }
-    // three-way junction with the nose
-    {
-      const i = VELUM_IDX;
-      const al = this.A[i - 1], ar = this.A[i], an = this.nA[0];
-      const pj = 2 * (al * R[i - 1] + ar * L[i] + an * this.nL[0]) / (al + ar + an);
-      oR[i] = pj - L[i];
-      oL[i] = pj - R[i - 1];
-      this.nOutR[0] = pj - this.nL[0];
-    }
-    if (fricIdx > 0 && fricIdx < N) { oR[fricIdx] += 0.5 * fricP; oL[fricIdx] -= 0.5 * fricP; }
-    if (teethP !== 0) { oR[TEETH_IDX] += 0.5 * teethP; oL[TEETH_IDX] -= 0.5 * teethP; }
-    if (burstIdx > 0 && burstIdx < N) { oR[burstIdx] += 0.5 * burstP; oL[burstIdx] -= 0.5 * burstP; }
-    const att = this.att;
-    for (let i = 0; i < N; i++) {
-      R[i] = oR[i] * att[i];
-      L[i] = oL[i + 1] * att[i];
-    }
-    // nose
-    const nR = this.nR, nL = this.nL, noR = this.nOutR, noL = this.nOutL, nrf = this.nRefl;
-    const rN = Math.sqrt(this.nA[NN - 1] / Math.PI);
-    const fcn = this.k.radFc * C_SOUND / (2 * Math.PI * rN);
-    const bn = 1 - Math.exp(-2 * Math.PI * Math.min(fcn, 20000) / (SR * OVERSAMPLE));
-    this.noseLP += bn * (nR[NN - 1] - this.noseLP);
-    noL[NN] = -this.k.lipLowRefl * this.noseLP;
-    for (let i = 1; i < NN; i++) {
+    L[0] = carry * att[0];
+    R[0] = (L0 * glotRefl + src) * att[0];
+    // nose tract
+    const noseLP = this.noseLP + this.noseB * (nR[NN - 1] - this.noseLP);
+    this.noseLP = noseLP;
+    const noseRefl = -this.k.lipLowRefl * noseLP;
+    const noseU = this.nA[NN - 1] * (nR[NN - 1] - noseRefl);
+    carry = noseRefl;
+    for (let i = NN - 1; i >= 1; i--) {
       const w = nrf[i] * (nR[i - 1] - nL[i]);
-      noR[i] = nR[i - 1] + w;
-      noL[i] = nL[i] + w;
+      const outL = nL[i] + w;
+      nL[i] = carry * natt[i];
+      nR[i] = (nR[i - 1] + w) * natt[i];
+      carry = outL;
     }
-    const natt = this.nAtt;
-    for (let i = 0; i < NN; i++) {
-      nR[i] = noR[i] * natt[i];
-      nL[i] = noL[i + 1] * natt[i];
-    }
-    // radiated volume velocity ~ A * (p+ - p-)
-    const lipU = this.A[N - 1] * (R[N - 1] - oL[N]);
-    const noseU = this.nA[NN - 1] * (nR[NN - 1] - noL[NN]);
+    nL[0] = carry * natt[0];
+    nR[0] = noseIn * natt[0];
     return lipU + noseU;
   }
 
@@ -275,13 +272,12 @@ export class Voice {
       const g = this.lf.fn(this.phase) * vib * this.periodAmp * k.voiceGain;
       const openPhase = this.phase < this.lf.Te ? 1 : 0.3;
       // ---- turbulence noise
-      const white = () => this.rng() * 2 - 1;
       // glottal aspiration
       const ReG = (Ug / Ag) * Math.sqrt(Ag) / NU;
       let asp = 0;
       if (ReG > k.Rec) {
         const e = (ReG * ReG - k.Rec * k.Rec) * 1e-8;
-        this.noiseLPa += 0.5 * (white() - this.noiseLPa);
+        this.noiseLPa += 0.5 * ((this.rng() * 2 - 1) - this.noiseLPa);
         asp = this.noiseLPa * e * k.aspGain * aspS * (vib > 0.05 ? 0.4 + 0.6 * openPhase : 1);
       }
       // supraglottal frication
@@ -292,7 +288,7 @@ export class Voice {
         if (Re > k.Rec) {
           const e = (Re * Re - k.Rec * k.Rec) * 1e-8;
           // band-limited noise (~ 600 Hz .. 10 kHz)
-          const w = white();
+          const w = (this.rng() * 2 - 1);
           this.noiseLPf += 0.6 * (w - this.noiseLPf);
           this.noiseHPf += 0.08 * (this.noiseLPf - this.noiseHPf);
           const nz = (this.noiseLPf - this.noiseHPf) * e * fricS * (vib > 0.05 ? 0.5 + 0.5 * openPhase : 1);
@@ -309,7 +305,7 @@ export class Voice {
       if (dPo < 0 && oralMin < 0.5) { burstP = -dPo * k.burstGain; burstIdx = Math.min(N - 1, oralMinIdx + 1); }
       prevAoralMin = oralMin;
       // ---- waveguide (2 steps per sample)
-      const src = g * 0.02 + asp;
+      const src = g * 0.2 + asp;
       const gr = k.glotRefl - 0.25 * Math.min(1, abd / 0.25) - (vib > 0 ? 0.08 * openPhase * vib : 0);
       let y = 0;
       for (let s = 0; s < OVERSAMPLE; s++) {
@@ -326,6 +322,11 @@ export class Voice {
 }
 
 const noseShapeCache = noseShape(N_NOSE);
+function radCoef(radFc, area) {
+  const r = Math.sqrt(area / Math.PI);
+  const fc = radFc * C_SOUND / (2 * Math.PI * Math.max(r, 0.05));
+  return 1 - Math.exp(-2 * Math.PI * Math.min(fc, 20000) / (SR * OVERSAMPLE));
+}
 function lerp(a, b, t) { return a + (b - a) * t; }
 function smooth(x, a, b) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 

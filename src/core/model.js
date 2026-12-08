@@ -44,7 +44,8 @@ export function constrict(A, x, w, ac, act) {
   for (let i = 0; i < N - N_LIP; i++) {
     const d = Math.abs(X[i] - x) / w;
     if (d >= 1) continue;
-    const b = 0.5 + 0.5 * Math.cos(Math.PI * d); // raised cosine
+    const dd = Math.max(0, (d - 0.3) / 0.7);     // flat top (|d|<0.3) + raised cosine flanks
+    const b = 0.5 + 0.5 * Math.cos(Math.PI * dd);
     const target = Math.min(A[i], ac + (A[i] - ac) * (1 - b));
     A[i] = A[i] + act * (target - A[i]);
   }

@@ -33,7 +33,21 @@ def text_to_utt(text):
             pend_c = p3
     if phrase: group.append(phrase)
     if group: groups.append(group)
+    devoice(groups)
     return {'groups': groups, 'text': text}
+
+VOICELESS = {'k', 'ky', 's', 'sh', 't', 'ch', 'ts', 'h', 'hy', 'f', 'p', 'py', 'ty'}
+def devoice(groups):
+    """Same rule as src/core/kana.js: i/u between voiceless consonants; final 'su'."""
+    for g in groups:
+        flat = [m for ph in g for m in ph['moras']]
+        for k, m in enumerate(flat):
+            m['dv'] = False
+            if m['v'] not in ('i', 'u') or not m['c'] or m['c'] not in VOICELESS: continue
+            nx = flat[k + 1] if k + 1 < len(flat) else None
+            if nx and nx['c'] and nx['c'] in VOICELESS: m['dv'] = True
+            elif nx is None and m['c'] == 's' and m['v'] == 'u': m['dv'] = True
+            if k > 0 and flat[k - 1]['dv']: m['dv'] = False
 
 def utt_kana(utt):
     return ' / '.join(' '.join(''.join((m['c'] or '') + m['v'] for m in ph['moras']) + f"[{ph['accent']}]" for ph in g) for g in utt['groups'])

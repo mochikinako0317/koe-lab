@@ -41,6 +41,8 @@ rl.on('line', (line) => {
       const P = mergeParams(req.params);
       const V = P.vowels[req.vowel];
       res = { area: Array.from(vowelArea(V.q, V.lip)) };
+    } else if (req.cmd === 'params') {
+      res = { params: mergeParams(req.params) };
     } else res = { error: 'unknown cmd' };
   } catch (e) { res = { error: String(e.stack || e) }; }
   process.stdout.write(JSON.stringify(res) + '\n');
