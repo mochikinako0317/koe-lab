@@ -97,6 +97,7 @@ export class Voice {
       radFc: 0.55,         // radiation cutoff scale (x c / (2 pi r))
       glotRefl: 0.92,
       compliance: 1.0e-3,  // supraglottal wall compliance cm^3/(dyn/cm^2)
+      expandU: 0,          // active cavity expansion rate (cm^3/s) at expand=1 (voiced obstruents)
       Ag0: 0.05,           // mean glottal area when phonating, cm^2
       Pth: 2.5 * CMH2O,    // phonation threshold pressure
       Pnom: 8 * CMH2O,
@@ -221,7 +222,7 @@ export class Voice {
     this.updateNose(c.velum);
     c.f0 = lerp(fA.f0, fB.f0, t); c.Rd = lerp(fA.Rd, fB.Rd, t);
     c.voice = lerp(fA.voice, fB.voice, t); c.abd = lerp(fA.abd, fB.abd, t);
-    c.Pl = lerp(fA.Pl, fB.Pl, t);
+    c.Pl = lerp(fA.Pl, fB.Pl, t); c.expand = lerp(fA.expand ?? 0, fB.expand ?? 0, t);
     c.fricS = lerp(fA.fric ?? 1, fB.fric ?? 1, t); c.aspS = lerp(fA.asp ?? 1, fB.asp ?? 1, t);
     // constrictions
     let oralMin = 1e9, oralMinIdx = N - 1;
@@ -249,6 +250,9 @@ export class Voice {
     const tau = k.compliance / (g1 + g2 + 1e-9);
     const PoPrev = this.Po;
     this.Po += (PoSS - this.Po) * (1 - Math.exp(-dt / tau));
+    const PoRel = this.Po;
+    // active enlargement of the cavity (pharynx/cheeks) drains volume -> keeps Po below Pl so voicing survives
+    if (c.expand > 0 && k.expandU > 0) this.Po = Math.max(0, this.Po - c.expand * k.expandU * dt / k.compliance);
     const dPg = Math.max(0, Pl - this.Po);
     const Ug = AgEff * sq2r * Math.sqrt(dPg);
     const Uc = Aout2 * sq2r * Math.sqrt(Math.max(0, this.Po));
@@ -296,7 +300,7 @@ export class Voice {
     }
     // release transient: pressure drop when a closure opens
     let burstP = 0, burstIdx = -1;
-    const dPo = this.Po - PoPrev;
+    const dPo = PoRel - PoPrev;
     if (dPo < 0 && oralMin < 0.5) { burstP = -dPo * k.burstGain; burstIdx = Math.min(N - 1, oralMinIdx + 1); }
     // ---- waveguide (2 steps per sample)
     const src = g * 0.2 + asp;

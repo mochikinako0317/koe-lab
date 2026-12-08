@@ -29,6 +29,7 @@ export function buildScore(utt, P) {
   const gest = [];      // {kind:'con'|'lip', x, w, ac, on, off, tgt, omega}
   const velum = [];     // [on, off, value]
   const unvoiced = [];  // [on, off]
+  const expand = [];    // [on, off, 1] voiced obstruent intervals (active cavity expansion)
   const abd = [];       // [on, off, value]
   const breath = [];    // [on, off]
   const moraSpans = []; // {t0, t1, label, group, phrase, idx}
@@ -103,7 +104,7 @@ export function buildScore(utt, P) {
               unvoiced.push([c0, c0 + dur + vot * 0.85]);
               abd.push([c0 + 0.2 * dur, c0 + dur + vot * 0.5, S.abd]);
               cDur = dur + vot;
-            }
+            } else expand.push([c0, c0 + dur, 1]);
             break;
           }
           case 'fric': {
@@ -111,7 +112,7 @@ export function buildScore(utt, P) {
             else conG(xFor(S, v), S.w, S.ac, c0, c0 + dur, 1.0);
             if (S.lip) lipG(S.lip, c0, c0 + dur, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur]); abd.push([c0, c0 + dur * 0.85, S.abd]); }
-            else abd.push([c0, c0 + dur, S.abd || 0]);
+            else { abd.push([c0, c0 + dur, S.abd || 0]); expand.push([c0, c0 + dur, 1]); }
             cDur = dur;
             break;
           }
@@ -121,7 +122,7 @@ export function buildScore(utt, P) {
             conG(xFor(S, v), S.w, S.ac, c0 + dur - 0.01, c0 + dur + fd, 1.0);
             if (S.lip) lipG(S.lip, c0, c0 + dur + fd, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur + fd]); abd.push([c0 + 0.3 * dur, c0 + dur + fd * 0.85, S.abd]); }
-            else abd.push([c0 + dur, c0 + dur + fd, S.abd || 0]);
+            else { abd.push([c0 + dur, c0 + dur + fd, S.abd || 0]); expand.push([c0, c0 + dur + fd, 1]); }
             cDur = dur + fd;
             break;
           }
@@ -189,7 +190,7 @@ export function buildScore(utt, P) {
     t += gi < utt.groups.length - 1 ? PAUSE : 0;
   });
   const total = t + TAIL;
-  return { body, gest, velum, unvoiced, abd, breath, accents, phrasesCmd, moraSpans, total };
+  return { body, gest, velum, unvoiced, abd, expand, breath, accents, phrasesCmd, moraSpans, total };
 }
 
 function critSmooth(target, omega, dt, x0) {
@@ -231,6 +232,7 @@ export function scoreToFrames(score, P) {
   };
   const velum = tier(score.velum, 0, om.velum);
   const abd = tier(score.abd, 0, om.glot);
+  const expand = tier(score.expand || [], 0, om.glot);
   const voiceT = new Float64Array(nF).fill(1);
   for (const iv of score.unvoiced) {
     const i0 = Math.max(0, Math.round(iv[0] * fr)), i1 = Math.min(nF, Math.round(iv[1] * fr));
@@ -285,7 +287,7 @@ export function scoreToFrames(score, P) {
     frames.push({
       area: A, velum: Math.max(0, velum[i]), f0: Math.exp(lf),
       Rd: P.glottis.Rd + (P.glottis.RdEnd - P.glottis.Rd) * endness,
-      voice: Math.min(1, Math.max(0, voice[i])), abd: Math.max(0, abd[i]), Pl: Math.max(0, Pl[i]),
+      voice: Math.min(1, Math.max(0, voice[i])), abd: Math.max(0, abd[i]), Pl: Math.max(0, Pl[i]), expand: Math.max(0, expand[i]),
     });
   }
   return frames;
