@@ -72,7 +72,14 @@ function parsePhrase(str) {
       if (last) moras.push({ c: null, v: last.v });
       i++; continue;
     }
-    if (BASE[ch]) { const [c, v] = BASE[ch]; moras.push({ c, v }); i++; continue; }
+    if (BASE[ch]) {
+      let [c, v] = BASE[ch];
+      // long vowels as pronounced: おう -> おお, えい -> ええ
+      const prev = moras[moras.length - 1];
+      let lv = false;
+      if (c === null && prev && !prev.lv && ((v === 'u' && prev.v === 'o') || (v === 'i' && prev.v === 'e'))) { v = prev.v; lv = true; }
+      moras.push(lv ? { c, v, lv } : { c, v }); i++; continue;
+    }
     if (SMALL[ch]) { moras.push({ c: null, v: SMALL[ch] }); i++; continue; }
     i++; // ignore anything else
   }
