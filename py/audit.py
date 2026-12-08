@@ -90,22 +90,28 @@ if __name__ == '__main__':
         for it, w in zip(items, wavs):
             segs, _ = m.transcribe(resample_poly(w, 1, 3).astype(np.float32), language='ja', beam_size=5,
                                    vad_filter=False, condition_on_previous_text=False, without_timestamps=True)
-            out.append(lev(it['r'], reading(''.join(s.text for s in segs).strip())))
-        return out
+            # cap per word: one hallucinated sentence must not outweigh many words
+            out.append(min(len(it['r']), lev(it['r'], reading(''.join(s.text for s in segs).strip()))))
+        return out, wavs
 
-    eNew = dict(zip([w['text'] for w in words], errs(new, words)))
+    eN, wN = errs(new, words)
+    eNew = dict(zip([w['text'] for w in words], eN)); wavNew = dict(zip([w['text'] for w in words], wN))
     T = sum(len(w['r']) for w in words)
-    print(f'new: dev CER {sum(eNew.values()) / T:.3f}', flush=True)
+    print(f'new: dev capped CER {sum(eNew.values()) / T:.3f}', flush=True)
     rng = random.Random(0)
     harmful, report = [], []
     for name, path in bl:
         sub = [w for w in words if has(name, w['r'])]
         if len(sub) > 80: sub = rng.sample(sub, 80)
-        eRev = errs(revert(new, old, path), sub)
+        Pr = revert(new, old, path)
+        same = all(np.array_equal(a, wavNew[w['text']]) for a, w in zip(pool.render([(Pr, text_to_utt(w['text'])) for w in sub[:5]]), sub[:5]))
+        if same:
+            print(f'{name:6s} reverting changes nothing audible, skip', flush=True); continue
+        eRev, _ = errs(Pr, sub)
         dNew = sum(eNew[w['text']] for w in sub)
         gain = dNew - sum(eRev)
         better = sum(r < eNew[w['text']] for w, r in zip(sub, eRev)); worse = sum(r > eNew[w['text']] for w, r in zip(sub, eRev))
-        verdict = 'REVERT' if gain >= args.min_gain and better > worse else 'keep'
+        verdict = 'REVERT' if gain >= args.min_gain and better - worse >= 3 else 'keep'
         if verdict == 'REVERT': harmful.append(path)
         report.append({'block': name, 'n': len(sub), 'err_new': dNew, 'err_reverted': sum(eRev), 'better': better, 'worse': worse, 'verdict': verdict})
         print(f'{name:6s} n={len(sub):3d} errors new {dNew:3d} reverted {sum(eRev):3d}  words better {better:2d} worse {worse:2d}  {verdict}', flush=True)

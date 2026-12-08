@@ -64,7 +64,9 @@ def cons_block(c, full):
     ps.append((f'cons.{c}.dur', 'rel', (0.4, 2.2)))
     if 'fdur' in S: ps.append((f'cons.{c}.fdur', 'rel', (0.4, 2.2)))
     if S.get('vot', 0) > 0: ps.append((f'cons.{c}.vot', 'box', (0.0, 0.09)))
-    if 'abd' in S: ps.append((f'cons.{c}.abd', 'box', (0.0, 0.6)))
+    if 'abd' in S:  # glottal opening: h needs an open glottis, voiced consonants a nearly closed one
+        lim = (0.2, 0.6) if S['type'] == 'h' else (0.0, 0.08) if S.get('voiced') else (0.0, 0.6)
+        ps.append((f'cons.{c}.abd', 'box', lim))
     if 'lip' in S: ps.append((f'cons.{c}.lip', 'box', (0.05, 4.0)))
     if 'velum' in S: ps.append((f'cons.{c}.velum', 'box', (0.05, 1.0)))
     if 'palX' in S: ps += [(f'cons.{c}.palX', 'abs', 1.6), (f'cons.{c}.palAc', 'box', (0.0, 0.6))]
