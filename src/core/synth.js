@@ -25,6 +25,7 @@ export const WALL_IDX = 10;       // pharyngeal section used for wall radiation
 const RHO = 1.14e-3;              // air density g/cm^3
 const NU = 0.15;                  // kinematic viscosity cm^2/s
 const CMH2O = 980.0;              // dyn/cm^2
+const SQ2R = Math.sqrt(2 / RHO);
 
 // Small deterministic PRNG so renders are reproducible.
 export function makeRng(seed = 12345) {
@@ -209,126 +210,146 @@ export class Voice {
   //   frames: array of {area: Float64Array(N) | number[], velum, f0, Rd, voice, abd, Pl,
   //                     fric (scale, default 1), asp (scale, default 1)}
   //   frameRate: frames per second; parameters are linearly interpolated.
+  // Interpolate control parameters between two frames (t in 0..1) and update the tube.
+  _setBlock(fA, fB, t) {
+    const N = this.N;
+    const A = this._A || (this._A = new Float64Array(N));
+    for (let i = 0; i < N; i++) A[i] = fA.area[i] + t * (fB.area[i] - fA.area[i]);
+    this.setAreas(A);
+    const c = this.cur || (this.cur = {});
+    c.velum = lerp(fA.velum, fB.velum, t);
+    this.updateNose(c.velum);
+    c.f0 = lerp(fA.f0, fB.f0, t); c.Rd = lerp(fA.Rd, fB.Rd, t);
+    c.voice = lerp(fA.voice, fB.voice, t); c.abd = lerp(fA.abd, fB.abd, t);
+    c.Pl = lerp(fA.Pl, fB.Pl, t);
+    c.fricS = lerp(fA.fric ?? 1, fB.fric ?? 1, t); c.aspS = lerp(fA.asp ?? 1, fB.asp ?? 1, t);
+    // constrictions
+    let oralMin = 1e9, oralMinIdx = N - 1;
+    for (let i = VELUM_IDX; i < N; i++) if (this.A[i] < oralMin) { oralMin = this.A[i]; oralMinIdx = i; }
+    let AphMin = 1e9;
+    for (let i = 2; i < VELUM_IDX; i++) if (this.A[i] < AphMin) AphMin = this.A[i];
+    c.oralMin = oralMin; c.oralMinIdx = oralMinIdx; c.AphMin = AphMin;
+    c.Aout = oralMin + (c.velum > 1e-4 ? c.velum : 0);
+  }
+
+  // One output sample with the current block parameters.
+  _sample(diag, n) {
+    const k = this.k, N = this.N, c = this.cur;
+    const { velum, f0, Rd, voice, abd, Pl, fricS, aspS, oralMin, oralMinIdx, AphMin, Aout } = c;
+    void velum;
+    const dt = 1 / SR;
+    const sq2r = SQ2R;
+    // ---- aerodynamics (quasi-static orifices + compliant cavity)
+    const Ag = Math.max(1e-5, k.Ag0 * Math.min(1, voice + 0.0) + abd);
+    const AgEff = 1 / Math.sqrt(1 / (Ag * Ag) + 1 / (AphMin * AphMin));
+    const Aout2 = Aout > 1e-5 ? Aout : 0;
+    const PoSS = Pl * AgEff * AgEff / (AgEff * AgEff + Aout2 * Aout2);
+    const dP1 = Math.max(Pl - this.Po, 1), dP2 = Math.max(this.Po, 1);
+    const g1 = AgEff * sq2r / (2 * Math.sqrt(dP1)), g2 = Aout2 * sq2r / (2 * Math.sqrt(dP2));
+    const tau = k.compliance / (g1 + g2 + 1e-9);
+    const PoPrev = this.Po;
+    this.Po += (PoSS - this.Po) * (1 - Math.exp(-dt / tau));
+    const dPg = Math.max(0, Pl - this.Po);
+    const Ug = AgEff * sq2r * Math.sqrt(dPg);
+    const Uc = Aout2 * sq2r * Math.sqrt(Math.max(0, this.Po));
+    const UcOral = Aout2 > 0 ? Uc * oralMin / Aout2 : 0;
+    // ---- voicing
+    let vib = 0;
+    if (voice > 0 && dPg > k.Pth) {
+      vib = voice * Math.min(1, (dPg - k.Pth) / (k.Pnom - k.Pth)) ** 0.6;
+      vib *= 1 - smooth(abd, 0.06, 0.18);
+    }
+    this.phase += this.periodF0 / SR;
+    if (this.phase >= 1) {
+      this.phase -= 1;
+      this.periodF0 = f0 * (1 + k.jitter * (this.rng() * 2 - 1));
+      this.periodAmp = 1 + k.shimmer * (this.rng() * 2 - 1);
+      if (Math.abs(Rd - this.lfRd) > 0.02) { this.lf = lfShape(Rd); this.lfRd = Rd; }
+    }
+    const g = this.lf.fn(this.phase) * vib * this.periodAmp * k.voiceGain;
+    const openPhase = this.phase < this.lf.Te ? 1 : 0.3;
+    // ---- turbulence noise: glottal aspiration
+    const ReG = (Ug / Ag) * Math.sqrt(Ag) / NU;
+    let asp = 0;
+    if (ReG > k.Rec) {
+      const e = (ReG * ReG - k.Rec * k.Rec) * 1e-8;
+      this.noiseLPa += 0.5 * ((this.rng() * 2 - 1) - this.noiseLPa);
+      asp = this.noiseLPa * e * k.aspGain * aspS * (vib > 0.05 ? 0.4 + 0.6 * openPhase : 1);
+    }
+    // supraglottal frication
+    let fricP = 0, teethP = 0, fricIdx = -1;
+    if (oralMin < 0.6 && UcOral > 0) {
+      const v = UcOral / Math.max(oralMin, 1e-4);
+      const Re = v * Math.sqrt(oralMin) / NU;
+      if (Re > k.Rec) {
+        const e = (Re * Re - k.Rec * k.Rec) * 1e-8;
+        // band-limited noise (~ 600 Hz .. 10 kHz)
+        const w = (this.rng() * 2 - 1);
+        this.noiseLPf += 0.6 * (w - this.noiseLPf);
+        this.noiseHPf += 0.08 * (this.noiseLPf - this.noiseHPf);
+        const nz = (this.noiseLPf - this.noiseHPf) * e * fricS * (vib > 0.05 ? 0.5 + 0.5 * openPhase : 1);
+        fricIdx = Math.min(N - 1, oralMinIdx + 1);
+        fricP = nz * k.fricGain;
+        const d = TEETH_IDX - oralMinIdx;
+        if (d >= 1 && d <= 7) teethP = nz * k.teethGain * (1 - (d - 1) / 7);
+      }
+    }
+    // release transient: pressure drop when a closure opens
+    let burstP = 0, burstIdx = -1;
+    const dPo = this.Po - PoPrev;
+    if (dPo < 0 && oralMin < 0.5) { burstP = -dPo * k.burstGain; burstIdx = Math.min(N - 1, oralMinIdx + 1); }
+    // ---- waveguide (2 steps per sample)
+    const src = g * 0.2 + asp;
+    const gr = k.glotRefl - 0.25 * Math.min(1, abd / 0.25) - (vib > 0 ? 0.08 * openPhase * vib : 0);
+    let y = 0;
+    for (let s = 0; s < OVERSAMPLE; s++) {
+      y += this.step(src, gr, fricIdx, fricP, teethP, burstIdx, burstP);
+    }
+    y *= 0.5;
+    // wall radiation: low-passed acoustic pressure in the pharynx, radiated through soft tissue
+    {
+      const pw = this.R[WALL_IDX] + this.L[WALL_IDX];
+      const bw = 1 - Math.exp(-2 * Math.PI * k.wallFc / SR);
+      this.wallLP += bw * (pw - this.wallLP);
+      this.wallLP2 += bw * (this.wallLP - this.wallLP2);
+      y += k.wallGain * this.wallLP2;
+    }
+    // gentle DC block
+    const hp = y - this.dcX + 0.995 * this.dcY; this.dcX = y; this.dcY = hp;
+    if (diag) { diag.Po[n] = this.Po; diag.Ug[n] = Ug; diag.fric[n] = fricP; diag.vib[n] = vib; }
+    this.lastVib = vib;
+    return hp;
+  }
+
+  // Render a parameter track.
+  //   frames: array of {area: Float64Array(N) | number[], velum, f0, Rd, voice, abd, Pl,
+  //                     fric (scale, default 1), asp (scale, default 1)}
+  //   frameRate: frames per second; parameters are linearly interpolated.
   render(frames, frameRate, opts = {}) {
-    const k = this.k, N = this.N;
     const spf = SR / frameRate;
     const total = Math.floor((frames.length - 1) * spf);
     const out = new Float32Array(total);
-    const A = new Float64Array(N);
     const diag = opts.diag ? { Po: new Float32Array(total), Ug: new Float32Array(total),
       fric: new Float32Array(total), vib: new Float32Array(total) } : null;
-    const dt = 1 / SR;
-    const sq2r = Math.sqrt(2 / RHO);
     const block = 16; // re-evaluate areas every 16 samples
-    let fA, fB, fr = 0;
-    let velum = 0, f0 = 120, Rd = 1.2, voice = 0, abd = 0, Pl = 0, fricS = 1, aspS = 1;
-    let oralMin = 3, oralMinIdx = N - 1, Aout = 3, AphMin = 3;
-    let prevAoralMin = 3;
     for (let n = 0; n < total; n++) {
       if (n % block === 0) {
         const fpos = n / spf;
-        fr = Math.min(frames.length - 2, Math.floor(fpos));
-        const t = fpos - fr;
-        fA = frames[fr]; fB = frames[fr + 1];
-        for (let i = 0; i < N; i++) A[i] = fA.area[i] + t * (fB.area[i] - fA.area[i]);
-        this.setAreas(A);
-        velum = lerp(fA.velum, fB.velum, t);
-        this.updateNose(velum);
-        f0 = lerp(fA.f0, fB.f0, t); Rd = lerp(fA.Rd, fB.Rd, t);
-        voice = lerp(fA.voice, fB.voice, t); abd = lerp(fA.abd, fB.abd, t);
-        Pl = lerp(fA.Pl, fB.Pl, t);
-        fricS = lerp(fA.fric ?? 1, fB.fric ?? 1, t); aspS = lerp(fA.asp ?? 1, fB.asp ?? 1, t);
-        // constrictions
-        oralMin = 1e9; oralMinIdx = N - 1;
-        for (let i = VELUM_IDX; i < N; i++) if (this.A[i] < oralMin) { oralMin = this.A[i]; oralMinIdx = i; }
-        AphMin = 1e9;
-        for (let i = 2; i < VELUM_IDX; i++) if (this.A[i] < AphMin) AphMin = this.A[i];
-        Aout = oralMin + (velum > 1e-4 ? velum : 0);
+        const fr = Math.min(frames.length - 2, Math.floor(fpos));
+        this._setBlock(frames[fr], frames[fr + 1], fpos - fr);
       }
-      // ---- aerodynamics (quasi-static orifices + compliant cavity)
-      const Ag = Math.max(1e-5, k.Ag0 * Math.min(1, voice + 0.0) + abd);
-      const AgEff = 1 / Math.sqrt(1 / (Ag * Ag) + 1 / (AphMin * AphMin));
-      const Aout2 = Aout > 1e-5 ? Aout : 0;
-      const PoSS = Pl * AgEff * AgEff / (AgEff * AgEff + Aout2 * Aout2);
-      const dP1 = Math.max(Pl - this.Po, 1), dP2 = Math.max(this.Po, 1);
-      const g1 = AgEff * sq2r / (2 * Math.sqrt(dP1)), g2 = Aout2 * sq2r / (2 * Math.sqrt(dP2));
-      const tau = k.compliance / (g1 + g2 + 1e-9);
-      const PoPrev = this.Po;
-      this.Po += (PoSS - this.Po) * (1 - Math.exp(-dt / tau));
-      const dPg = Math.max(0, Pl - this.Po);
-      const Ug = AgEff * sq2r * Math.sqrt(dPg);
-      const Uc = Aout2 * sq2r * Math.sqrt(Math.max(0, this.Po));
-      const UcOral = Aout2 > 0 ? Uc * oralMin / Aout2 : 0;
-      // ---- voicing
-      let vib = 0;
-      if (voice > 0 && dPg > k.Pth) {
-        vib = voice * Math.min(1, (dPg - k.Pth) / (k.Pnom - k.Pth)) ** 0.6;
-        vib *= 1 - smooth(abd, 0.06, 0.18);
-      }
-      this.phase += this.periodF0 / SR;
-      if (this.phase >= 1) {
-        this.phase -= 1;
-        this.periodF0 = f0 * (1 + k.jitter * (this.rng() * 2 - 1));
-        this.periodAmp = 1 + k.shimmer * (this.rng() * 2 - 1);
-        if (Math.abs(Rd - this.lfRd) > 0.02) { this.lf = lfShape(Rd); this.lfRd = Rd; }
-      }
-      const g = this.lf.fn(this.phase) * vib * this.periodAmp * k.voiceGain;
-      const openPhase = this.phase < this.lf.Te ? 1 : 0.3;
-      // ---- turbulence noise
-      // glottal aspiration
-      const ReG = (Ug / Ag) * Math.sqrt(Ag) / NU;
-      let asp = 0;
-      if (ReG > k.Rec) {
-        const e = (ReG * ReG - k.Rec * k.Rec) * 1e-8;
-        this.noiseLPa += 0.5 * ((this.rng() * 2 - 1) - this.noiseLPa);
-        asp = this.noiseLPa * e * k.aspGain * aspS * (vib > 0.05 ? 0.4 + 0.6 * openPhase : 1);
-      }
-      // supraglottal frication
-      let fricP = 0, teethP = 0, fricIdx = -1;
-      if (oralMin < 0.6 && UcOral > 0) {
-        const v = UcOral / Math.max(oralMin, 1e-4);
-        const Re = v * Math.sqrt(oralMin) / NU;
-        if (Re > k.Rec) {
-          const e = (Re * Re - k.Rec * k.Rec) * 1e-8;
-          // band-limited noise (~ 600 Hz .. 10 kHz)
-          const w = (this.rng() * 2 - 1);
-          this.noiseLPf += 0.6 * (w - this.noiseLPf);
-          this.noiseHPf += 0.08 * (this.noiseLPf - this.noiseHPf);
-          const nz = (this.noiseLPf - this.noiseHPf) * e * fricS * (vib > 0.05 ? 0.5 + 0.5 * openPhase : 1);
-          fricIdx = Math.min(N - 1, oralMinIdx + 1);
-          fricP = nz * k.fricGain;
-          const d = TEETH_IDX - oralMinIdx;
-          if (d >= 1 && d <= 7) teethP = nz * k.teethGain * (1 - (d - 1) / 7);
-        }
-      }
-      // release transient: pressure drop when a closure opens
-      let burstP = 0, burstIdx = -1;
-      if (prevAoralMin < 0.002 && oralMin >= 0.002) { burstP = 0; }
-      const dPo = this.Po - PoPrev;
-      if (dPo < 0 && oralMin < 0.5) { burstP = -dPo * k.burstGain; burstIdx = Math.min(N - 1, oralMinIdx + 1); }
-      prevAoralMin = oralMin;
-      // ---- waveguide (2 steps per sample)
-      const src = g * 0.2 + asp;
-      const gr = k.glotRefl - 0.25 * Math.min(1, abd / 0.25) - (vib > 0 ? 0.08 * openPhase * vib : 0);
-      let y = 0;
-      for (let s = 0; s < OVERSAMPLE; s++) {
-        y += this.step(src, gr, fricIdx, fricP, teethP, burstIdx, burstP);
-      }
-      y *= 0.5;
-      // wall radiation: low-passed acoustic pressure in the pharynx, radiated through soft tissue
-      {
-        const pw = this.R[WALL_IDX] + this.L[WALL_IDX];
-        const bw = 1 - Math.exp(-2 * Math.PI * k.wallFc / SR);
-        this.wallLP += bw * (pw - this.wallLP);
-        this.wallLP2 += bw * (this.wallLP - this.wallLP2);
-        y += k.wallGain * this.wallLP2;
-      }
-      // gentle DC block
-      const hp = y - this.dcX + 0.995 * this.dcY; this.dcX = y; this.dcY = hp;
-      out[n] = hp;
-      if (diag) { diag.Po[n] = this.Po; diag.Ug[n] = Ug; diag.fric[n] = fricP; diag.vib[n] = vib; }
+      out[n] = this._sample(diag, n);
     }
     return diag ? { audio: out, diag } : out;
+  }
+
+  // Real-time streaming: fill `out` while moving from frame fA to fB.
+  stream(out, fA, fB) {
+    const len = out.length;
+    for (let n = 0; n < len; n++) {
+      if (n % 16 === 0) this._setBlock(fA, fB, n / len);
+      out[n] = this._sample(null, n);
+    }
   }
 }
 

@@ -71,6 +71,10 @@
   label.slider input { accent-color: var(--ink); width: 110px; }
 
   .sono { margin-top: 24px; }
+  .live { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 8px 12px 12px; }
+  .live > button { padding: 6px 18px; }
+  .live > button[aria-pressed="true"] { background: var(--pen); }
+  #tube { touch-action: none; cursor: ns-resize; }
   .hint { font-size: 13px; color: var(--ink-soft); margin: 6px 0 0; }
   .status { min-height: 1.7em; font-size: 14px; color: var(--pen); margin-top: 6px; }
 
@@ -101,7 +105,11 @@
     <div class="side">
       <figure class="plate" style="margin:0">
         <canvas id="tube" width="560" height="230" aria-label="まっすぐに伸ばした管"></canvas>
-        <figcaption class="caption">同じ管をまっすぐに伸ばしたところ（左が声門、右が唇）。これが音響計算の実体です。</figcaption>
+        <figcaption class="caption">同じ管をまっすぐに伸ばしたところ（左が声門、右が唇）。これが音響計算の実体です。「鳴らす」を押してから管をなぞると、その形の声がすぐ聞こえます。</figcaption>
+        <div class="live">
+          <button type="button" id="liveBtn" aria-pressed="false">鳴らす</button>
+          <div class="chips" id="vowelChips" aria-label="母音の形"></div>
+        </div>
       </figure>
       <figure class="plate" style="margin:0">
         <canvas id="glot" width="560" height="150" aria-label="声帯と息"></canvas>

@@ -2,8 +2,10 @@
 import { N_ORAL, SECTION_CM, VELUM_IDX, TEETH_IDX } from '../src/core/synth.js';
 import { vowelArea } from '../src/core/model.js';
 import { DEFAULT_PARAMS } from '../src/core/params.js';
+import { mergeParams } from '../src/core/speak.js';
+import { LiveTube } from '../src/core/live.js';
 
-/* global WORKER_SRC */
+/* global WORKER_SRC, WORKLET_SRC, LEARNED_APP */
 const $ = (id) => document.getElementById(id);
 const COLORS = { ink: '#22324a', soft: '#5b6878', pen: '#b3302a', tissue: '#cfb3a7', bone: '#efe9dc', paper: '#eef1ea', grid: '#c9d5c6' };
 const EXAMPLES = ['こんにちは、せ＼かい', 'ありがと＼う', 'は＼し', 'はし＼', 'さかなを た＼べた', 'しんぶんし', 'あいうえお', 'きょうは いい て＼んき'];
@@ -253,6 +255,15 @@ function frame() {
   const r = current;
   const T = r ? r.audio.length / r.sr : 0;
   if (playing && t > T + 0.05) playing = false;
+  if (live.on) {
+    const ls = { area: live.area, velum: live.velum, Po: live.Po, Pl: 8 * 980, vib: live.vib };
+    drawTract(cx.tract, ...fitCanvas(cv.tract), ls);
+    drawTube(cx.tube, ...fitCanvas(cv.tube), ls);
+    drawGlot(cx.glot, ...fitCanvas(cv.glot), r, null);
+    drawSono(cx.sono, ...fitCanvas(cv.sono), r, null);
+    rafId = requestAnimationFrame(frame);
+    return;
+  }
   const st = r ? stateAt(r, t === null ? T : t) : neutral;
   const s0 = (r && t === null) ? stateAt(r, T) : st;
   drawTract(cx.tract, ...fitCanvas(cv.tract), playing ? st : s0);
@@ -276,6 +287,7 @@ function play() {
 }
 
 function say() {
+  if (live.on) liveStop();
   const text = $('text').value.trim();
   if (!text) { $('status').textContent = 'かなを入力してください。'; return; }
   $('status').textContent = '';
@@ -296,6 +308,77 @@ worker.onmessage = (e) => {
   buildSono(r);
   play();
 };
+
+// ------------------------------------------------------------ live mode (AudioWorklet)
+const LEARNED_P = mergeParams(typeof LEARNED_APP !== 'undefined' ? LEARNED_APP : {});
+const live = { on: false, node: null, ctx: null, area: Float64Array.from(vowelArea(LEARNED_P.vowels.a.q, LEARNED_P.vowels.a.lip)), velum: 0, Po: 0, vib: 0 };
+async function liveStart() {
+  if (!live.ctx) {
+    live.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+    try {
+      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }));
+      await live.ctx.audioWorklet.addModule(url);
+      live.node = new AudioWorkletNode(live.ctx, 'tube-processor', { outputChannelCount: [1], processorOptions: { k: LEARNED_P.synth || {} } });
+      live.node.port.onmessage = (e) => { live.Po = e.data.Po; live.vib = e.data.vib; };
+    } catch (err) {
+      // e.g. opened from a local file: run the same model on the main thread instead
+      const tube = new LiveTube(LEARNED_P.synth || {});
+      const sp = live.ctx.createScriptProcessor(1024, 0, 1);
+      sp.onaudioprocess = (e) => { const o = e.outputBuffer.getChannelData(0); tube.process(o); const s = tube.status(); live.Po = s.Po; live.vib = s.vib; };
+      live.node = { port: { postMessage: (d) => tube.set(d) }, connect: (dst) => sp.connect(dst) };
+    }
+    live.node.connect(live.ctx.destination);
+  }
+  await live.ctx.resume();
+  live.on = true; playing = false;
+  liveSend();
+  $('liveBtn').textContent = '止める'; $('liveBtn').setAttribute('aria-pressed', 'true');
+  if (!rafId) rafId = requestAnimationFrame(frame);
+}
+function liveStop() {
+  live.on = false;
+  if (live.node) live.node.port.postMessage({ Pl: 0 });
+  $('liveBtn').textContent = '鳴らす'; $('liveBtn').setAttribute('aria-pressed', 'false');
+}
+function liveSend() {
+  if (!live.node) return;
+  live.node.port.postMessage({ area: live.area, velum: live.velum, Pl: live.on ? LEARNED_P.glottis.Pl * 980 : 0,
+    f0: LEARNED_P.f0.base * 1.1 * parseFloat($('pitch').value), voice: 1, Rd: LEARNED_P.glottis.Rd });
+}
+$('liveBtn').addEventListener('click', () => (live.on ? liveStop() : liveStart()));
+$('pitch').addEventListener('input', liveSend);
+// vowel shapes learned by the model
+for (const [label, key] of [['あ', 'a'], ['い', 'i'], ['う', 'u'], ['え', 'e'], ['お', 'o'], ['ん', 'N']]) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+  b.addEventListener('click', () => {
+    if (key === 'N') {
+      const A = vowelArea(LEARNED_P.vowels.u.q, LEARNED_P.vowels.u.lip);
+      for (let i = 26; i < 34; i++) A[i] = 0; live.area = A; live.velum = LEARNED_P.N.velum;
+    } else { live.area = Float64Array.from(vowelArea(LEARNED_P.vowels[key].q, LEARNED_P.vowels[key].lip)); live.velum = 0; }
+    if (!live.on) liveStart(); else liveSend();
+    redraw();
+  });
+  $('vowelChips').appendChild(b);
+}
+// drag on the straight tube to reshape it
+let dragging = false;
+function tubeEdit(ev) {
+  const c = cv.tube, rect = c.getBoundingClientRect();
+  const W = rect.width, H = rect.height;
+  const x0 = 24 * W / c.width * (c.width / W), x1 = W - 24 * W / c.width * (c.width / W);
+  const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+  const i0 = (px - x0) / ((x1 - x0) / N_ORAL);
+  const r = Math.abs(py - H * 0.52) / ((H * 0.40) / 2.0);  // cm
+  const A = Math.min(10, Math.PI * r * r);
+  for (let i = 0; i < N_ORAL; i++) {
+    const w = Math.exp(-0.5 * ((i - i0) / 1.6) ** 2);
+    if (w > 0.02) live.area[i] = live.area[i] + w * (A - live.area[i]);
+  }
+  liveSend(); redraw();
+}
+cv.tube.addEventListener('pointerdown', (e) => { dragging = true; cv.tube.setPointerCapture(e.pointerId); if (!live.on) liveStart(); tubeEdit(e); });
+cv.tube.addEventListener('pointermove', (e) => { if (dragging) tubeEdit(e); });
+cv.tube.addEventListener('pointerup', () => { dragging = false; });
 
 $('sayForm').addEventListener('submit', (e) => { e.preventDefault(); say(); });
 const chips = $('chips');
