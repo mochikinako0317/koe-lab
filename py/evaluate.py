@@ -4,12 +4,8 @@ python3 py/evaluate.py --params params/learned.json --set test --tag learned
 """
 import sys, os, json, argparse, glob, re, numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-TORCH_DIR = os.path.expanduser('~/.local/opt/koe-torch')
-libs = glob.glob(os.path.join(TORCH_DIR, 'nvidia', '*', 'lib'))
-if libs and 'KOE_LD' not in os.environ:
-    os.environ['LD_LIBRARY_PATH'] = ':'.join(libs + [os.environ.get('LD_LIBRARY_PATH', '')])
-    os.environ['KOE_LD'] = '1'
-    os.execv(sys.executable, [sys.executable] + sys.argv)
+from ear import ensure_cuda_env
+ensure_cuda_env()
 import pyopenjtalk
 from frontend import text_to_utt
 from pool import Pool

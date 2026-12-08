@@ -8,6 +8,8 @@ python3 py/train.py --blocks vowels,k,s,... --gens 40 --out params/learned.json
 """
 import sys, os, json, time, argparse, random, copy, numpy as np, cma
 sys.path.insert(0, os.path.dirname(__file__))
+from ear import ensure_cuda_env
+ensure_cuda_env()
 from koe import Synth
 from pool import Pool
 from frontend import text_to_utt
@@ -20,7 +22,7 @@ ap.add_argument('--batch', type=int, default=40)
 ap.add_argument('--pop', type=int, default=0)
 ap.add_argument('--init', default='params/learned.json')
 ap.add_argument('--out', default='params/learned.json')
-ap.add_argument('--ear', default='openai/whisper-small')
+ap.add_argument('--ear', default='small')
 ap.add_argument('--workers', type=int, default=8)
 ap.add_argument('--rounds', type=int, default=1)
 ap.add_argument('--log', default='out/train_log.jsonl')

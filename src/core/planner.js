@@ -74,7 +74,7 @@ export function buildScore(utt, P) {
           gest.push({ kind: 'con', x: xFor(nc.S, nv), w: nc.S.w, ac: 0, on: t, off: t + d + 0.01, tgt: 1.3, omega: om.tip });
         } else {
           const ac = isFinal ? P.N.uvAcFinal : P.N.uvAcMid;
-          gest.push({ kind: 'con', x: P.N.uvX, w: P.N.uvW, ac, on: t, off: t + d, tgt: isFinal ? 1.3 : 1.0, omega: om.tip });
+          gest.push({ kind: 'con', x: P.N.uvX, w: P.N.uvW, ac, on: t, off: t + d + (isFinal ? 0.5 : 0), tgt: isFinal ? 1.3 : 1.0, omega: om.tip });
         }
         startTimes.push(t); endTimes.push(t + d);
         moraSpans.push({ t0: t, t1: t + d, label: 'ん', group: gi, phrase: f.pi, idx: f.mi });
@@ -171,7 +171,7 @@ export function buildScore(utt, P) {
       moraSpans.push({ t0: mStart, t1: t, label: (m.c || '') + v + (m.dv ? '̥' : ''), group: gi, phrase: f.pi, idx: f.mi });
       lastV = v;
     });
-    breath.push([gStart - 0.06, t]);
+    breath.push([gStart - 0.16, t]);
     // accent commands per accent phrase
     let k0 = 0;
     group.forEach((ph) => {
@@ -236,7 +236,7 @@ export function scoreToFrames(score, P) {
     const i0 = Math.max(0, Math.round(iv[0] * fr)), i1 = Math.min(nF, Math.round(iv[1] * fr));
     for (let i = i0; i < i1; i++) voiceT[i] = 0;
   }
-  const voice = critSmooth(voiceT, om.voice, dt, 1);
+  const voice = critSmooth(voiceT, om.voice, dt, 0);
   const plT = new Float64Array(nF);
   for (const iv of score.breath) {
     const i0 = Math.max(0, Math.round(iv[0] * fr)), i1 = Math.min(nF, Math.round(iv[1] * fr));
