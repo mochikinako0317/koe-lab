@@ -21,6 +21,7 @@ export const N_ORAL = 48;         // ~17.5 cm
 export const N_NOSE = 30;         // ~10.9 cm
 export const VELUM_IDX = 26;      // junction index (between section 25 and 26), ~9.5 cm from glottis
 export const TEETH_IDX = 45;      // section index of the upper incisors
+export const WALL_IDX = 10;       // pharyngeal section used for wall radiation
 const RHO = 1.14e-3;              // air density g/cm^3
 const NU = 0.15;                  // kinematic viscosity cm^2/s
 const CMH2O = 980.0;              // dyn/cm^2
@@ -105,6 +106,8 @@ export class Voice {
       Rec: 1600,           // critical Reynolds number
       burstGain: 0.0015,
       jitter: 0.004, shimmer: 0.03,
+      wallGain: 0.25,      // radiation through the pharyngeal/cheek walls (voice bar in closures)
+      wallFc: 300,
     }, opts.k || {});
     // dynamic state
     this.phase = 0; this.f0Cur = 120; this.lf = lfShape(1.2); this.lfRd = 1.2;
@@ -112,7 +115,7 @@ export class Voice {
     this.Po = 0; this.lipLP = 0; this.noseLP = 0;
     this.noiseLPa = 0; this.noiseLPf = 0; this.noiseHPf = 0;
     this.prevOut = 0; this.dcX = 0; this.dcY = 0;
-    this.lastGlot = 0;
+    this.lastGlot = 0; this.wallLP = 0; this.wallLP2 = 0;
     this.diag = null; // optional diagnostics arrays
     this.velum = -1; this.lipB = radCoef(this.k.radFc, 3);
     this.updateNose(0);
@@ -312,6 +315,14 @@ export class Voice {
         y += this.step(src, gr, fricIdx, fricP, teethP, burstIdx, burstP);
       }
       y *= 0.5;
+      // wall radiation: low-passed acoustic pressure in the pharynx, radiated through soft tissue
+      {
+        const pw = this.R[WALL_IDX] + this.L[WALL_IDX];
+        const bw = 1 - Math.exp(-2 * Math.PI * k.wallFc / SR);
+        this.wallLP += bw * (pw - this.wallLP);
+        this.wallLP2 += bw * (this.wallLP - this.wallLP2);
+        y += k.wallGain * this.wallLP2;
+      }
       // gentle DC block
       const hp = y - this.dcX + 0.995 * this.dcY; this.dcX = y; this.dcY = hp;
       out[n] = hp;

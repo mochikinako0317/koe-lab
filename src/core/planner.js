@@ -40,7 +40,7 @@ export function buildScore(utt, P) {
   utt.groups.forEach((group, gi) => {
     const gStart = t;
     phrasesCmd.push({ T0: gStart - 0.18 });
-    unvoiced.push([gStart - 0.12, gStart]);
+    unvoiced.push([gStart - 0.3, gStart]);
     let gemExtra = 0;
     const flat = [];
     group.forEach((ph, pi) => ph.moras.forEach((m, mi) => flat.push({ m, pi, mi, ph })));

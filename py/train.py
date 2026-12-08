@@ -74,7 +74,7 @@ def vowel_block(v):
     return [(f'vowels.{v}.q.{k}', 'abs', 0.8) for k in range(5)] + [(f'vowels.{v}.lip', 'box', (0.1, 6.0))]
 
 GLOBAL = [('synth.fricGain', 'box', (0.1, 4)), ('synth.teethGain', 'box', (0, 5)), ('synth.aspGain', 'box', (0.0, 0.6)),
-          ('synth.burstGain', 'box', (0, 0.1)), ('synth.compliance', 'box', (2e-4, 3e-3)), ('synth.Rec', 'box', (800, 3000)),
+          ('synth.burstGain', 'box', (0, 0.01)), ('synth.wallGain', 'box', (0, 1.0)), ('synth.compliance', 'box', (2e-4, 3e-3)), ('synth.Rec', 'box', (800, 3000)),
           ('tiers.body', 'box', (15, 90)), ('tiers.tip', 'box', (40, 220)), ('tiers.lips', 'box', (40, 220)),
           ('tiers.velum', 'box', (20, 120)), ('tiers.glot', 'box', (30, 160))]
 NBLOCK = [('N.velum', 'box', (0.05, 1.0)), ('N.dur', 'rel', (0.5, 1.8)), ('N.uvX', 'abs', 1.5), ('N.uvAcMid', 'box', (0, 1.0))]
@@ -91,7 +91,7 @@ def block_phones(name):
     if name == 'N': return ('v', 'N')
     return ('c', name)
 
-DEFAULT_SYNTH = {'fricGain': 0.9, 'teethGain': 1.4, 'aspGain': 0.12, 'burstGain': 0.02, 'compliance': 1e-3, 'Rec': 1600}
+DEFAULT_SYNTH = {'fricGain': 0.08, 'teethGain': 0.12, 'aspGain': 0.015, 'burstGain': 0.0015, 'wallGain': 0.25, 'compliance': 1e-3, 'Rec': 1600}
 full.setdefault('synth', {})
 for k, v in DEFAULT_SYNTH.items(): full['synth'].setdefault(k, v)
 
