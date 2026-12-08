@@ -7,7 +7,22 @@ import { LiveTube } from '../src/core/live.js';
 
 /* global WORKER_SRC, WORKLET_SRC, LEARNED_APP */
 const $ = (id) => document.getElementById(id);
-const COLORS = { ink: '#22324a', soft: '#5b6878', pen: '#b3302a', tissue: '#cfb3a7', bone: '#efe9dc', paper: '#eef1ea', grid: '#c9d5c6' };
+const COLORS = {};
+function readColors() {
+  const cs = getComputedStyle(document.body);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  Object.assign(COLORS, { ink: v('color'), soft: '', pen: '', tissue: '', bone: '' });
+  // resolve light-dark() through computed colours of probe elements
+  const probe = document.createElement('span'); document.body.appendChild(probe);
+  for (const [k, varName] of [['ink', '--ink'], ['soft', '--ink-soft'], ['pen', '--pen'], ['tissue', '--tissue'], ['bone', '--bone'], ['paper', '--paper']]) {
+    probe.style.color = `var(${varName})`; COLORS[k] = getComputedStyle(probe).color;
+  }
+  probe.remove();
+  COLORS.dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+}
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); sonoImage && current && buildSono(current); redraw(); });
+new MutationObserver(() => { readColors(); if (current) buildSono(current); redraw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 const EXAMPLES = ['こんにちは、せ＼かい', 'ありがと＼う', 'は＼し', 'はし＼', 'さかなを た＼べた', 'しんぶんし', 'あいうえお', 'きょうは いい て＼んき'];
 
 const worker = typeof WORKER_SRC !== 'undefined'
@@ -84,7 +99,7 @@ function drawTract(ctx, W, H, st) {
   for (let i = 0; i <= N_ORAL; i++) { const q = P(up[i]); i ? ctx.lineTo(...q) : ctx.moveTo(...q); }
   for (let i = N_ORAL; i >= 0; i--) ctx.lineTo(...P(lo[i]));
   ctx.closePath();
-  ctx.fillStyle = `rgba(179, 48, 42, ${0.06 + 0.5 * pr})`; ctx.fill();
+  ctx.globalAlpha = 0.06 + 0.5 * pr; ctx.fillStyle = COLORS.pen; ctx.fill(); ctx.globalAlpha = 1;
   // nasal passage + velum
   const vs = VELUM_IDX * SECTION_CM;
   const vc = centre(vs);
@@ -92,7 +107,7 @@ function drawTract(ctx, W, H, st) {
   const open = Math.min(1, velum / 0.5);
   const nose = [[vbase[0] - 0.2, vbase[1] - 0.2], [vbase[0] + 0.5, vbase[1] - 1.6], [3.5, -13.7], [6.5, -14.0], [9.2, -13.6], [10.3, -13.15]];
   ctx.beginPath(); nose.forEach((p, k) => { const q = P(p); k ? ctx.lineTo(...q) : ctx.moveTo(...q); });
-  ctx.strokeStyle = `rgba(34, 50, 74, ${0.25 + 0.6 * open})`; ctx.lineWidth = 7 * (0.35 + open) * sc / 40; ctx.stroke();
+  ctx.globalAlpha = 0.25 + 0.6 * open; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 7 * (0.35 + open) * sc / 40; ctx.stroke(); ctx.globalAlpha = 1;
   // velum flap: hangs from the palate; lifts against the pharynx wall when closed
   const vel0 = P([vbase[0] + 1.6, vbase[1] - 0.35]);
   const tipClosed = P([vbase[0] - 0.05, vbase[1] - 0.1]);
@@ -109,7 +124,7 @@ function drawTract(ctx, W, H, st) {
   ctx.beginPath(); jaw.forEach((p, k) => { const q = P(p); k ? ctx.lineTo(...q) : ctx.moveTo(...q); }); ctx.stroke();
   // teeth
   const tu = up[TEETH_IDX], tl = lo[TEETH_IDX];
-  ctx.fillStyle = '#fbfaf5'; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1;
+  ctx.fillStyle = COLORS.bone; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1;
   for (const [p, dir] of [[tu, 1], [tl, -1]]) {
     const q = P(p); ctx.beginPath(); ctx.moveTo(q[0] - 0.25 * sc, q[1]); ctx.lineTo(q[0] + 0.25 * sc, q[1]);
     ctx.lineTo(q[0] + 0.1 * sc, q[1] + dir * 0.55 * sc); ctx.lineTo(q[0] - 0.12 * sc, q[1] + dir * 0.5 * sc); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -121,7 +136,7 @@ function drawTract(ctx, W, H, st) {
   ctx.beginPath(); ctx.moveTo(g[0] - 1.05 * sc, g[1]); ctx.lineTo(g[0] - 0.12 * sc - amp, g[1]); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(g[0] + 1.05 * sc, g[1]); ctx.lineTo(g[0] + 0.12 * sc + amp, g[1]); ctx.stroke();
   // labels
-  ctx.fillStyle = COLORS.soft; ctx.font = `${Math.round(13 * W / 720)}px ${getComputedStyle(document.body).fontFamily}`;
+  ctx.fillStyle = COLORS.soft; ctx.font = `${Math.max(Math.round(11 * (window.devicePixelRatio || 1)), Math.round(13 * W / 640))}px ${getComputedStyle(document.body).fontFamily}`;
   ctx.fillText('声帯', g[0] + 1.3 * sc, g[1] + 4);
   const lab = P([3.6, -14.6]); ctx.fillText('鼻腔', lab[0], lab[1]);
   const lb = P([lipX + 1.7, roofY + 0.8]); ctx.fillText('唇', lb[0], lb[1]);
@@ -139,8 +154,8 @@ function drawTube(ctx, W, H, st) {
   for (let i = 0; i < N_ORAL; i++) {
     const r = Math.sqrt(Math.max(0, area[i]) / Math.PI) * scale;
     const x = x0 + i * dx;
-    ctx.fillStyle = i === VELUM_IDX && velum > 0.02 ? 'rgba(179,48,42,0.25)' : 'rgba(34,50,74,0.10)';
-    ctx.fillRect(x, cy - r, dx - 1, 2 * r);
+    ctx.fillStyle = i === VELUM_IDX && velum > 0.02 ? COLORS.pen : COLORS.ink; ctx.globalAlpha = i === VELUM_IDX && velum > 0.02 ? 0.25 : 0.10;
+    ctx.fillRect(x, cy - r, dx - 1, 2 * r); ctx.globalAlpha = 1;
     ctx.strokeRect(x + 0.5, cy - r + 0.5, dx - 2, Math.max(0, 2 * r - 1));
   }
   // velum port
@@ -165,7 +180,7 @@ function drawGlot(ctx, W, H, r, t) {
     for (let i = 0; i < n; i += 2) { const x = X(i / fr), y = f(arr[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();
   };
-  line(r.Pl, '#8a949e', Y);
+  line(r.Pl, COLORS.soft, Y);
   line(r.Po, COLORS.pen, Y);
   line(r.vib, COLORS.ink, (v) => H - 12 - (H - 30) * 0.15 * v - 2);
   if (t !== null) { ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(t), 4); ctx.lineTo(X(t), H - 4); ctx.stroke(); }
@@ -177,12 +192,14 @@ function buildSono(r, W, H) {
   const off = document.createElement('canvas'); off.width = nFr; off.height = bins;
   const g = off.getContext('2d'); const img = g.createImageData(nFr, bins);
   let mx = -1e9; for (const v of data) mx = Math.max(mx, v);
+  const rgb = (c) => (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+  const P0 = rgb(COLORS.paper), I0 = rgb(COLORS.ink);
   for (let f = 0; f < nFr; f++) for (let b = 0; b < bins; b++) {
     const v = Math.min(1, Math.max(0, (data[f * bins + b] - (mx - 70)) / 70));
     const k = ((bins - 1 - b) * nFr + f) * 4;
     // ink on grey paper, like an electrolytic sonagram
     const ink = Math.pow(v, 1.6);
-    img.data[k] = 230 - ink * (230 - 34); img.data[k + 1] = 234 - ink * (234 - 50); img.data[k + 2] = 226 - ink * (226 - 74); img.data[k + 3] = 255;
+    img.data[k] = P0[0] + ink * (I0[0] - P0[0]); img.data[k + 1] = P0[1] + ink * (I0[1] - P0[1]); img.data[k + 2] = P0[2] + ink * (I0[2] - P0[2]); img.data[k + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   sonoImage = off;
@@ -214,7 +231,7 @@ function drawSono(ctx, W, H, r, t) {
     const active = t !== null && t >= s.t0 && t < s.t1;
     ctx.fillStyle = active ? COLORS.pen : COLORS.ink;
     ctx.fillText(KANA[s.label] || s.label, x + 2, 18);
-    ctx.strokeStyle = 'rgba(34,50,74,0.25)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x, bot); ctx.stroke();
+    ctx.strokeStyle = COLORS.soft; ctx.globalAlpha = 0.4; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x, bot); ctx.stroke(); ctx.globalAlpha = 1;
   }
 }
 
@@ -245,7 +262,11 @@ const cx = Object.fromEntries(Object.entries(cv).map(([k, c]) => [k, c.getContex
 function fitCanvas(c) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = c.clientWidth, h = Math.round(w * (c.height / c.width));
-  if (c._w !== w) { c._w = w; c._ratio = c._ratio || c.height / c.width; c.width = Math.round(w * dpr); c.height = Math.round(w * c._ratio * dpr); }
+  if (c._w !== w) {
+    c._w = w; c._ratio = c._ratio || c.height / c.width;
+    const ratio = c.id === 'sono' ? Math.max(c._ratio, 170 / w) : c._ratio;
+    c.width = Math.round(w * dpr); c.height = Math.round(w * ratio * dpr);
+  }
   void h;
   return [c.width, c.height];
 }
