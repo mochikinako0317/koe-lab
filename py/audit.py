@@ -47,14 +47,20 @@ def blocks(old, new):
     for grp in ('vowels', 'cons'):
         for k in sorted(set(old.get(grp, {})) | set(new.get(grp, {}))):
             if old.get(grp, {}).get(k) != new.get(grp, {}).get(k): out.append((k if grp == 'cons' else 'V' + k, (grp, k)))
+    og, ng = old.get('geo', {}).get('vowels', {}), new.get('geo', {}).get('vowels', {})
+    for v in sorted(set(og) | set(ng)):
+        if og.get(v) != ng.get(v): out.append(('V' + v, ('geo', v)))
     if old.get('N') != new.get('N'): out.append(('N', ('N',)))
-    rest = [k for k in set(old) | set(new) if k not in ('vowels', 'cons', 'N') and old.get(k) != new.get(k)]
+    rest = [k for k in set(old) | set(new) if k not in ('vowels', 'cons', 'N', 'geo', 'model') and old.get(k) != new.get(k)]
     if rest: out.append(('global', tuple(rest)))
     return out
 
 
 def revert(new, old, path):
     P = copy.deepcopy(new)
+    if path[0] == 'geo':
+        P['geo']['vowels'][path[1]] = copy.deepcopy(old.get('geo', {}).get('vowels', {}).get(path[1], P['geo']['vowels'][path[1]]))
+        return P
     if path[0] in ('vowels', 'cons'):
         g, k = path
         if k in old.get(g, {}): P.setdefault(g, {})[k] = copy.deepcopy(old[g][k])

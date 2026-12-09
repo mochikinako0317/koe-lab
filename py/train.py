@@ -58,7 +58,7 @@ def cons_block(c, full):
     if isinstance(S.get('x'), dict):
         for v in 'aiueo': ps.append((f'cons.{c}.x.{v}', 'abs', 1.6))
     elif 'x' in S: ps.append((f'cons.{c}.x', 'abs', 1.6))
-    if 'w' in S: ps.append((f'cons.{c}.w', 'rel', (0.5, 2.0)))
+    if 'w' in S and full.get('model') != 'geo': ps.append((f'cons.{c}.w', 'rel', (0.5, 2.0)))  # no width in geo
     if 'ac' in S and S['type'] != 'tap': ps.append((f'cons.{c}.ac', 'box', (0.0, 0.5)))
     if S['type'] == 'tap': ps.append((f'cons.{c}.ac', 'box', (0.0, 0.3)))
     ps.append((f'cons.{c}.dur', 'rel', (0.4, 2.2)))
@@ -73,6 +73,9 @@ def cons_block(c, full):
     return ps
 
 def vowel_block(v):
+    if full.get('model') == 'geo':   # articulator positions (jaw deg, tongue/tip cm, lips cm)
+        return ([(f'geo.vowels.{v}.{k}', 'abs', r) for k, r in (('jaw', 4.0), ('bx', 0.8), ('by', 0.8), ('tx', 0.8), ('ty', 0.8))]
+                + [(f'geo.vowels.{v}.lipH', 'box', (0.05, 2.5)), (f'geo.vowels.{v}.lipW', 'box', (1.0, 3.5))])
     return [(f'vowels.{v}.q.{k}', 'abs', 0.8) for k in range(5)] + [(f'vowels.{v}.lip', 'box', (0.1, 6.0))]
 
 GLOBAL = [('synth.fricGain', 'box', (0.1, 4)), ('synth.teethGain', 'box', (0, 5)), ('synth.aspGain', 'box', (0.0, 0.6)),
@@ -152,7 +155,7 @@ def log(rec):
     with open(args.log, 'a') as f: f.write(json.dumps(rec, ensure_ascii=False) + '\n')
 
 def save(full):
-    keep = {k: full[k] for k in ('vowels', 'cons', 'N', 'synth', 'tiers', 'cl', 'devoice', 'f0', 'glottis', 'mora') if k in full}
+    keep = {k: full[k] for k in ('model', 'geo', 'vowels', 'cons', 'N', 'synth', 'tiers', 'cl', 'devoice', 'f0', 'glottis', 'mora') if k in full}
     json.dump(keep, open(args.out, 'w'), indent=1, ensure_ascii=False)
 
 ALL = ['Va', 'Vi', 'Vu', 'Ve', 'Vo', 'k', 'g', 's', 'sh', 't', 'd', 'n', 'h', 'm', 'r', 'ch', 'ts', 'z', 'j', 'b', 'p', 'y', 'w', 'f', 'N', 'global']
