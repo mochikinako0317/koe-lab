@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>聞き取りテスト — 声の管</title>
-<meta name="claude:search" content="合成音声の聞き取りテスト。短い日本語の単語を 60 個聞いて、聞こえたとおりにひらがなで書き、人の声らしさを 5 段階で答える。物理模型の音声合成（声の管）の評価用。">
+<meta name="claude:search" content="合成音声の聞き取りテスト。短い日本語の単語を 60 個聞いて、聞こえたとおりにひらがなで書き、人の声らしさを 5 段階で答える。物理模型の音声合成（声の管）の評価用。終わると結果をテキストでコピーしたり JSON で保存したりできる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
@@ -77,6 +77,12 @@
   .list div { break-inside: avoid; }
   .list .miss { color: var(--pen); }
   @media (max-width: 480px) { .sheet { padding: 22px 18px 20px; } h1 { font-size: 1.6rem; } }
+  .send { border: 2px solid var(--pen); padding: 16px 18px; margin: 0 0 22px; }
+  .send p { margin: 0 0 12px; font-weight: 700; }
+  .send .row { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
+  .send .ghost { background: var(--paper); color: var(--ink); border: 1px solid var(--ink); padding: 11px 20px; font-weight: 700; }
+  .send .msg { margin: 10px 0 0; font-weight: 400; font-size: 0.9375rem; }
+  .send textarea { width: 100%; height: 12em; margin-top: 10px; font: 0.875rem/1.5 inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); }
   @media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
 </style>
 </head>
@@ -118,6 +124,15 @@
   <section id="done" hidden>
     <h1>ありがとうございました</h1>
     <div class="sheet">
+      <div class="send">
+        <p>結果をコピーして送ってください。閉じる前にコピーしてください。</p>
+        <div class="row">
+          <button class="primary" id="copyBtn">結果をテキストでコピー</button>
+          <button class="ghost" id="dlBtn">JSONでダウンロード</button>
+        </div>
+        <p class="msg" id="sendMsg" role="status" hidden></p>
+        <textarea id="sendText" readonly hidden aria-label="結果のテキスト"></textarea>
+      </div>
       <p>実は 3 種類の声を混ぜていました。あなたの結果です。</p>
       <table>
         <thead><tr><th>声</th><th class="n">正しく書けた</th><th class="n">人の声らしさ</th></tr></thead>
@@ -200,7 +215,7 @@ $('playBtn').onclick = play;
 
 function showTrial() {
   const k = state.trials.length;
-  if (k >= N) { state.done = true; save(); return showDone(); }
+  if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showDone(); }
   const wi = state.order[k];
   $('count').textContent = `${k + 1} / ${N}`;
   $('bar').style.width = `${(k / N) * 100}%`;
@@ -242,6 +257,61 @@ const normReading = (s) => { const out = []; let conv = false;
     else if (ch === 'い' && prev === 'e' && !conv) { ch = 'え'; c2 = true; }
     out.push(ch); conv = c2; }
   return out.join(''); };
+// ---- result export (works without the database: everything comes from this browser's state)
+const pad = (n) => String(n).padStart(2, '0');
+const localStamp = (d, sep = '-', mid = ' ', colon = ':') =>
+  `${d.getFullYear()}${sep}${pad(d.getMonth() + 1)}${sep}${pad(d.getDate())}${mid}${pad(d.getHours())}${colon}${pad(d.getMinutes())}`;
+function resultData() {
+  const when = new Date(state.finished || state.started);
+  const by = { A: [0, 0, 0, 0], B: [0, 0, 0, 0], C: [0, 0, 0, 0] };
+  const items = state.trials.map((t, k) => {
+    const w = manifest.words[t.i], ok = normReading(toHira(t.text)) === w.r || t.text === w.w;
+    const b = by[t.c]; b[0]++; b[1] += ok; if (t.nat) { b[2] += t.nat; b[3]++; }
+    return { order: k + 1, voice: COND_NAME[t.c], code: t.c, i: t.i, word: w.w, reading: w.r, heard: t.text,
+      unintelligible: !t.text, correct: ok, naturalness: t.nat || null, plays: t.plays, ms: t.ms };
+  });
+  const summary = [...'ABC'].map((c) => { const [n, ok, s, m] = by[c];
+    return { voice: COND_NAME[c], code: c, correct: ok, total: n, naturalness_mean: m ? Math.round((s / m) * 10) / 10 : null }; });
+  return { test: '聴き取りテスト（声の管）', answered_at: localStamp(when), answered_at_iso: when.toISOString(),
+    started_at_iso: state.started, rot: state.rot, summary, items, when };
+}
+function resultText(R) {
+  const L = ['聴き取りテスト結果', `日時：${R.answered_at}`];
+  for (const s of R.summary) L.push(`${s.voice}：正答 ${s.correct}/${s.total}、人らしさ ${s.naturalness_mean == null ? '—' : s.naturalness_mean.toFixed(1)}`);
+  for (const s of R.summary) {
+    L.push('', `[${s.voice}]`);
+    for (const it of R.items.filter((x) => x.code === s.code))
+      L.push(`${it.word} → ${it.heard || '聞き取れない'}（${it.correct ? '○' : '×'}）人らしさ ${it.naturalness ?? 'なし'}`);
+  }
+  return L.join('\n');
+}
+function showManual(msg, text) {
+  $('sendMsg').textContent = msg; $('sendMsg').hidden = false;
+  const ta = $('sendText'); ta.value = text; ta.hidden = false; ta.focus(); ta.select();
+}
+$('copyBtn').onclick = async () => {
+  const text = resultText(resultData());
+  try {
+    await navigator.clipboard.writeText(text);
+    $('sendText').hidden = true; $('sendMsg').textContent = 'コピーしました'; $('sendMsg').hidden = false;
+  } catch { showManual('自動でコピーできませんでした。下の文字をすべて選んでコピーしてください。', text); }
+};
+$('dlBtn').onclick = async () => {
+  const R = resultData(), when = R.when; delete R.when;
+  const json = JSON.stringify(R, null, 2);
+  const name = `listening-test-result-${localStamp(when, '', '-', '')}.json`;
+  let dl = null;
+  try { dl = await Promise.race([window.claude?.use ? window.claude.use('downloads') : null, new Promise((r) => setTimeout(() => r(null), 5000))]); } catch {}
+  if (!dl) return showManual('ここではダウンロードできません。下の文字をすべて選んでコピーしてください。', json);
+  try {
+    await dl.save({ filename: name, data: json });
+    $('sendText').hidden = true; $('sendMsg').textContent = `${name} を保存しました`; $('sendMsg').hidden = false;
+  } catch (e) {
+    if (e && e.code === 'declined') { $('sendMsg').textContent = 'ダウンロードを取り消しました'; $('sendMsg').hidden = false; }
+    else showManual('ダウンロードできませんでした。下の文字をすべて選んでコピーしてください。', json);
+  }
+};
+
 function showDone() {
   $('intro').hidden = true; $('trial').hidden = true; $('done').hidden = false;
   const by = { A: [0, 0, 0, 0], B: [0, 0, 0, 0], C: [0, 0, 0, 0] };

@@ -3,6 +3,10 @@
 Input: a JSON list of response docs exported from the listening-test artifact
 (db collection `responses`, each {order, rot, trials:[{i, c, text, nat, plays, ms}]}).
 python3 py/listen_analyze.py out/listen/responses.json
+or a folder of results that listeners sent back (one listener per file):
+  *.json  "JSONでダウンロード" files (listening-test-result-YYYYMMDD-HHMM.json)
+  *.txt   the text from "結果をテキストでコピー", pasted into a file
+python3 py/listen_analyze.py data/listen_results/
 
 Reports, per voice: human word accuracy, human kana CER, mean naturalness (MOS),
 Whisper turbo word accuracy on the same audio files; and per item the agreement
@@ -55,10 +59,44 @@ def whisper_on_stimuli(man):
     return out
 
 
+COND = {'物理の管（学習前）': 'A', '物理の管（学習後）': 'B', '録音から作った合成音': 'C'}
+
+def parse_text(txt, man):
+    """the copied result text -> {trials:[{i, c, text, nat}]}"""
+    byword = {w['w']: w['i'] for w in man['words']}
+    trials, c = [], None
+    for line in txt.splitlines():
+        line = line.strip()
+        m = re.fullmatch(r'\[(.+)\]', line)
+        if m: c = COND.get(m.group(1)); continue
+        m = re.fullmatch(r'(.+?) → (.*)（[○×]）\s*人らしさ\s*(\S+)', line)
+        if m and c:
+            heard = '' if m.group(2) == '聞き取れない' else m.group(2)
+            nat = int(m.group(3)) if m.group(3).isdigit() else 0
+            trials.append({'i': byword[m.group(1)], 'c': c, 'text': heard, 'nat': nat})
+    return {'trials': trials}
+
+def load_docs(src, man):
+    if not os.path.isdir(src): return json.load(open(src))
+    docs = []
+    for f in sorted(os.listdir(src)):
+        fp = os.path.join(src, f)
+        if f.endswith('.json'):
+            d = json.load(open(fp))
+            if isinstance(d, list): docs += d; continue
+            if 'items' in d:   # downloaded result file
+                d = {'trials': [{'i': it['i'], 'c': it['code'], 'text': it['heard'], 'nat': it['naturalness'] or 0} for it in d['items']]}
+            docs.append(d)
+        elif f.endswith('.txt'):
+            docs.append(parse_text(open(fp, encoding='utf-8').read(), man))
+        else: continue
+        print(f'{f}: {len(docs[-1]["trials"])} answers')
+    return docs
+
 if __name__ == '__main__':
     man = json.load(open('web/listen/manifest.json'))
     W = {w['i']: w for w in man['words']}
-    docs = json.load(open(sys.argv[1]))
+    docs = load_docs(sys.argv[1], man)
     wh = whisper_on_stimuli(man)
     H = collections.defaultdict(list)    # (i, c) -> [(ok, err, len, nat)]
     for d in docs:
