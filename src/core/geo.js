@@ -21,7 +21,8 @@ export const GEO = {
   yPolar: 5.2,            // horizontal lines below this height, rays above
   nH: 13, nRay: 64,
   alphaPh: 1.9, betaPh: 1.4, alphaOr: 1.6, betaOr: 1.45, alphaFr: 2.6, betaFr: 1.2,
-  lipLen: 1.0,            // length of the lip tube (cm)
+  lipLen: 1.0,
+  bladeLen: 0,            // sibilant groove: blade held at the tip's gap this far (cm) behind the tip (0 = off)            // length of the lip tube (cm)
 };
 
 // fixed outer wall, from the glottis up the posterior pharyngeal wall, over the velum and palate,
@@ -62,13 +63,15 @@ export function tongue(s) {
   const off = Math.acos(Math.min(1, R / Math.max(R + 1e-6, dist)));
   const aRoot = base + Math.PI - off;                    // tangent point angle (seen from C)
   // tangent from the tip to the circle (upper side)
-  const ex = T[0] - C[0], ey = T[1] - C[1], dt = Math.hypot(ex, ey);
+  const Tt = s.B || T;                                    // the blade point, when raised, takes the tangent
+  const ex = Tt[0] - C[0], ey = Tt[1] - C[1], dt = Math.hypot(ex, ey);
   let aBlade;
   if (dt > R) { aBlade = Math.atan2(ey, ex) + Math.acos(R / dt); }
   else aBlade = Math.atan2(ey, ex);
   let a0 = aRoot, a1 = aBlade;
   while (a1 > a0) a1 -= 2 * Math.PI;
   for (let k = 0; k <= 24; k++) { const a = a0 + (a1 - a0) * k / 24; pts.push([C[0] + R * Math.cos(a), C[1] + R * Math.sin(a)]); }
+  if (s.B) pts.push(s.B);
   pts.push(T);
   pts.push([T[0] - 0.25, T[1] - 0.45]);
   for (const p of floor.slice(1)) pts.push(p);
@@ -188,6 +191,15 @@ export function wallPoint(D) {
 // sagittal gap that gives area ac in the oral/front region
 const gapFor = (ac, front) => front ? Math.pow(Math.max(0, ac) / GEO.alphaFr, 1 / GEO.betaFr) : Math.pow(Math.max(0, ac) / GEO.alphaOr, 1 / GEO.betaOr);
 
+// where the blade lies when not raised: on the line from the tip to its tangent point on the body circle
+function naturalBlade(s, len) {
+  const { C, T } = s, R = GEO.R, ex = T[0] - C[0], ey = T[1] - C[1], dt = Math.hypot(ex, ey);
+  if (dt <= R) return [...T];
+  const a = Math.atan2(ey, ex) + Math.acos(R / dt), Q = [C[0] + R * Math.cos(a), C[1] + R * Math.sin(a)];
+  const L = Math.hypot(Q[0] - T[0], Q[1] - T[1]) || 1, f = Math.min(1, len / L);
+  return [T[0] + f * (Q[0] - T[0]), T[1] + f * (Q[1] - T[1])];
+}
+
 // apply consonant gestures to an articulated state.
 //   g = {kind:'lip'|'con', x (cm from glottis on the 17.5 cm tube), ac (cm^2), act (0..1.3)}
 // tongue constrictions within tipReach of the lips move the tip; further back they move the body
@@ -199,6 +211,13 @@ export function applyGestures(s, gests, tipReach = 4.0) {
     if (D <= tipReach) {
       const tgt = [P[0] + n[0] * gap, P[1] + n[1] * gap];
       st.T = [st.T[0] + g.act * (tgt[0] - st.T[0]), st.T[1] + g.act * (tgt[1] - st.T[1])];
+      if (g.groove && GEO.bladeLen > 0) {
+        // raise the blade along the ridge: a point bladeLen behind the tip, at the same gap from the wall
+        const w = wallPoint(D + GEO.bladeLen), tb = [w.P[0] + w.n[0] * gap, w.P[1] + w.n[1] * gap];
+        const a = Math.min(1, g.act);
+        const B0 = st.B || naturalBlade(st, GEO.bladeLen);
+        st.B = [B0[0] + a * (tb[0] - B0[0]), B0[1] + a * (tb[1] - B0[1])];
+      }
     } else {
       // move the body centre toward the wall point until the surface is `gap` away from it
       const vx = P[0] - st.C[0], vy = P[1] - st.C[1], dist = Math.hypot(vx, vy) || 1;

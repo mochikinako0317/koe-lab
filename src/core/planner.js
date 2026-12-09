@@ -112,7 +112,7 @@ export function buildScore(utt, P) {
           }
           case 'fric': {
             if (S.art === 'lips') lipG(S.ac, c0, c0 + dur, 1.0);
-            else conG(xFor(S, xv), S.w, S.ac, c0, c0 + dur, 1.0);
+            else { conG(xFor(S, xv), S.w, S.ac, c0, c0 + dur, 1.0); gest[gest.length - 1].groove = true; }
             if (S.lip) lipG(S.lip, c0, c0 + dur, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur]); abd.push([c0, c0 + dur * 0.85, S.abd]); }
             else { abd.push([c0, c0 + dur, S.abd || 0]); expand.push([c0, c0 + dur, 1]); }
@@ -123,6 +123,7 @@ export function buildScore(utt, P) {
             const fd = S.fdur * r;
             conG(xFor(S, xv), S.w, 0, c0, c0 + dur, 1.3);
             conG(xFor(S, xv), S.w, S.ac, c0 + dur - 0.01, c0 + dur + fd, 1.0);
+            gest[gest.length - 1].groove = gest[gest.length - 2].groove = true;   // sibilant channel (geo model only)
             if (S.lip) lipG(S.lip, c0, c0 + dur + fd, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur + fd]); abd.push([c0 + 0.3 * dur, c0 + dur + fd * 0.85, S.abd]); }
             else { abd.push([c0 + dur, c0 + dur + fd, S.abd || 0]); expand.push([c0, c0 + dur + fd, 1]); }
@@ -274,7 +275,7 @@ export function scoreToFrames(score, P) {
         const G = score.gest[g], ac = acts[g], j = i - ac.i0;
         if (j < 0 || j >= ac.a.length) continue;
         const act = Math.min(1.3, Math.max(0, ac.a[j]));
-        if (act > 1e-3) gl.push({ kind: G.kind, x: G.x, ac: G.ac, act });
+        if (act > 1e-3) gl.push({ kind: G.kind, x: G.x, ac: G.ac, act, groove: !!G.groove });
       }
       A = areaFromState(applyGestures(articulate(art), gl, P.geo.tipReach)).A;
     } else {
