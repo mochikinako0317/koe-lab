@@ -91,6 +91,8 @@ export function buildScore(utt, P) {
         const c0 = t - gemExtra * 0; // consonant starts now (geminate already counted below)
         let dur = S.dur * r + gemExtra;
         const tEnd = () => c0 + cDur;
+        // geo model: a palatalized consonant is made at the place it has before i (k' = k before i)
+        const xv = cs.pal && P.model === 'geo' ? 'i' : v;
         if (cs.pal) { body.push([c0 - 0.03, 'i']); }
         else body.push([c0 - 0.03, v]);
         const lipG = (ac, on, off, tgt) => gest.push({ kind: 'lip', ac, on, off, tgt, omega: om.lips });
@@ -98,7 +100,7 @@ export function buildScore(utt, P) {
         switch (S.type) {
           case 'stop': {
             if (S.art === 'lips') lipG(0, c0, c0 + dur, 1.3);
-            else conG(xFor(S, v), S.w, 0, c0, c0 + dur, 1.3);
+            else conG(xFor(S, xv), S.w, 0, c0, c0 + dur, 1.3);
             cDur = dur;
             if (!S.voiced) {
               const vot = (S.vot || 0) * r;
@@ -110,7 +112,7 @@ export function buildScore(utt, P) {
           }
           case 'fric': {
             if (S.art === 'lips') lipG(S.ac, c0, c0 + dur, 1.0);
-            else conG(xFor(S, v), S.w, S.ac, c0, c0 + dur, 1.0);
+            else conG(xFor(S, xv), S.w, S.ac, c0, c0 + dur, 1.0);
             if (S.lip) lipG(S.lip, c0, c0 + dur, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur]); abd.push([c0, c0 + dur * 0.85, S.abd]); }
             else { abd.push([c0, c0 + dur, S.abd || 0]); expand.push([c0, c0 + dur, 1]); }
@@ -119,8 +121,8 @@ export function buildScore(utt, P) {
           }
           case 'affr': {
             const fd = S.fdur * r;
-            conG(xFor(S, v), S.w, 0, c0, c0 + dur, 1.3);
-            conG(xFor(S, v), S.w, S.ac, c0 + dur - 0.01, c0 + dur + fd, 1.0);
+            conG(xFor(S, xv), S.w, 0, c0, c0 + dur, 1.3);
+            conG(xFor(S, xv), S.w, S.ac, c0 + dur - 0.01, c0 + dur + fd, 1.0);
             if (S.lip) lipG(S.lip, c0, c0 + dur + fd, 1.0);
             if (!S.voiced) { unvoiced.push([c0, c0 + dur + fd]); abd.push([c0 + 0.3 * dur, c0 + dur + fd * 0.85, S.abd]); }
             else { abd.push([c0 + dur, c0 + dur + fd, S.abd || 0]); expand.push([c0, c0 + dur + fd, 1]); }
@@ -129,18 +131,18 @@ export function buildScore(utt, P) {
           }
           case 'nasal': {
             if (S.art === 'lips') lipG(0, c0, c0 + dur, 1.3);
-            else conG(xFor(S, v), S.w, 0, c0, c0 + dur, 1.3);
+            else conG(xFor(S, xv), S.w, 0, c0, c0 + dur, 1.3);
             velum.push([c0 - 0.03, c0 + dur - 0.005, S.velum]);
             cDur = dur;
             break;
           }
           case 'tap': {
-            conG(xFor(S, v), S.w, S.ac, c0, c0 + dur, 1.15, om.tip * 1.6);
+            conG(xFor(S, xv), S.w, S.ac, c0, c0 + dur, 1.15, om.tip * 1.6);
             cDur = dur;
             break;
           }
           case 'glide': {
-            conG(xFor(S, v), S.w, S.ac, c0, c0 + dur, 1.0, om.tip * 0.8);
+            conG(xFor(S, xv), S.w, S.ac, c0, c0 + dur, 1.0, om.tip * 0.8);
             if (S.lip) lipG(S.lip, c0, c0 + dur, 1.0);
             cDur = dur;
             break;
