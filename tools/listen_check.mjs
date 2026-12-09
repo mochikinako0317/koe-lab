@@ -1,6 +1,6 @@
-import { chromium } from '../autogram-lab/node_modules/playwright/index.mjs';
+const { chromium } = await import(process.env.PLAYWRIGHT_MJS || 'playwright');   // any Playwright install
 import fs from 'fs'; import path from 'path';
-const root = '../koe-lab/web/listen';
+const root = new URL('../web/listen', import.meta.url).pathname;
 const b = await chromium.launch();
 for (const [W, scheme] of [[1280, 'light'], [390, 'dark']]) {
   const p = await b.newPage({ viewport: { width: W, height: 860 }, colorScheme: scheme });

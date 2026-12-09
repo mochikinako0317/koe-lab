@@ -4,3 +4,6 @@ __pycache__/
 *.wav
 *.f32
 models/
+
+# listening-test stimuli are published (GitHub Pages)
+!web/listen/stim/*.wav

@@ -38,7 +38,7 @@ def jmdict_common():
     """(kanji, reading, rank) for common JMdict entries (ke_pri news1/ichi1/spec1/nfXX), read-only."""
     import gzip, xml.etree.ElementTree as ET
     out = []
-    with gzip.open('../shiritori-lab/data/raw/JMdict_e.gz') as f:
+    with gzip.open(os.environ.get('JMDICT', '../shiritori-lab/data/raw/JMdict_e.gz')) as f:
         for ev, e in ET.iterparse(f):
             if e.tag != 'entry': continue
             rebs = [r.findtext('reb') for r in e.findall('r_ele')]

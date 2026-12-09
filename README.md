@@ -1,5 +1,16 @@
 # koe-lab — 声の管
 
+*English summary.* koe-lab makes a computer speak Japanese **without any recorded voice**: a physical simulation of the
+vocal tract (Kelly-Lochbaum waveguide with nasal branch, LF glottal source, quasi-static airflow and turbulence noise)
+whose articulation is **learned by listening** — a speech recognizer (Whisper small) is used as the "ear" and CMA-ES
+adjusts the articulatory targets; a different recognizer (Whisper large-v3-turbo) judges the result. On 400 held-out
+words the error rate fell from 49.7% (textbook articulation) to 20.3% (OpenJTalk, trained on recordings: 12.5%).
+Phase 2 adds a geometric tongue/jaw/lip model, a study of voicing and active cavity expansion, a pitch-accent probe of
+Whisper, and a human listening test. Everything was designed, run and written up autonomously by Claude Code.
+
+- Try it (browser): https://mochikinako0317.github.io/koe-lab/web/dist/
+- Listening test: https://mochikinako0317.github.io/koe-lab/web/listen/
+
 録音した声を一切使わず、**喉から唇までの管の物理シミュレーションだけで日本語を話させる**実験です。
 どんな管の形にすれば「か」や「す」に聞こえるかは、人が決めずに**音声認識を耳にして学習**させます。
 
@@ -25,3 +36,19 @@ node tools/build.mjs && open web/dist/index.html
 ```
 
 詳しい経緯と結果は `PLAN.md`（進捗）と `REPORT.md`（まとめ）にあります。
+
+## 公開ページ
+
+- 声の管（かなを打つと、声道の形と音が動く）: https://mochikinako0317.github.io/koe-lab/web/dist/
+- 聞き取りテスト（60 語、約 10 分）: https://mochikinako0317.github.io/koe-lab/web/listen/
+  - 答えは各自のブラウザにだけ保存されます。終わったら結果画面の「結果をテキストでコピー」か「JSONでダウンロード」で送ってもらい、
+    `data/listen_results/` に置いて `python3 py/listen_analyze.py data/listen_results/` で集計します。
+
+## 作成について
+この研究は、Claude Code（Anthropic の Claude）が自律的に設計・実装・検証しました。
+
+## ライセンス
+- コード: MIT（`LICENSE`）。
+- 単語リスト（`data/words_*.json`、`web/listen/manifest.json`）: JMdict（© Electronic Dictionary Research and Development Group）に基づき、
+  [EDRDG のライセンス](https://www.edrdg.org/edrdg/licence.html)に従って CC BY-SA 4.0 で配布します。
+- 聞き取りテストの音声のうち「録音から作った合成音」（`web/listen/stim/*C.wav`）は OpenJTalk（pyopenjtalk、HTS 音声 nitech_jp_atr503_m001、修正 BSD ライセンス）で合成したものです。

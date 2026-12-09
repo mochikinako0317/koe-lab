@@ -1,9 +1,9 @@
 """Build train/dev/test word lists from JMdict common nouns (via shiritori-lab/data/words.json).
 Keep words whose OpenJTalk reading equals the JMdict reading (so accent/phones are trustworthy)."""
-import json, random, re, sys
+import json, os, random, re, sys
 import pyopenjtalk
 sys.path.insert(0, 'py'); from frontend import text_to_utt, norm_reading as norm
-src = json.load(open('../shiritori-lab/data/words.json'))
+src = json.load(open(os.environ.get('SHIRITORI_WORDS', '../shiritori-lab/data/words.json')))
 def kata2hira(s): return ''.join(chr(ord(c) - 0x60) if 'ァ' <= c <= 'ヶ' else c for c in s)
 out = []
 for d in src:

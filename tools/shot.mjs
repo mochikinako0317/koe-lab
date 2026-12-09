@@ -1,5 +1,5 @@
 // node tools/shot.mjs [width] [delayMs] [out.png] — screenshot of web/dist via Playwright (borrowed install)
-import { chromium } from '../autogram-lab/node_modules/playwright/index.mjs';
+const { chromium } = await import(process.env.PLAYWRIGHT_MJS || 'playwright');   // any Playwright install
 const W = parseInt(process.argv[2] || '1280'), delay = parseInt(process.argv[3] || '700'), out = process.argv[4] || 'out/shot.png';
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const p = await b.newPage({ viewport: { width: W, height: 900 }, colorScheme: process.env.SCHEME || 'light' });
