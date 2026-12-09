@@ -51,4 +51,4 @@ node tools/build.mjs && open web/dist/index.html
 - コード: MIT（`LICENSE`）。
 - 単語リスト（`data/words_*.json`、`web/listen/manifest.json`）: JMdict（© Electronic Dictionary Research and Development Group）に基づき、
   [EDRDG のライセンス](https://www.edrdg.org/edrdg/licence.html)に従って CC BY-SA 4.0 で配布します。
-- 聞き取りテストの音声のうち「録音から作った合成音」（`web/listen/stim/*C.wav`）は OpenJTalk（pyopenjtalk、HTS 音声 nitech_jp_atr503_m001、修正 BSD ライセンス）で合成したものです。
+- 聞き取りテストの音声のうち「録音から作った合成音」（`web/listen/stim/*C.wav`）は OpenJTalk（pyopenjtalk）で合成したもので、HTS Voice "Mei"（© 2009-2013 Nagoya Institute of Technology, MMDAgent Project Team）を [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) で使っています。
