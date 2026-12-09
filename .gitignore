@@ -8,3 +8,9 @@ models/
 # listening-test stimuli are published (GitHub Pages)
 !web/listen/stim/*.wav
 !web/listen2/stim/*.wav
+
+# listener responses stay local (not published)
+data/listen_results/*
+!data/listen_results/.gitkeep
+data/listen2_results/*
+!data/listen2_results/.gitkeep
