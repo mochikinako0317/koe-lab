@@ -42,7 +42,7 @@ export function buildScore(utt, P) {
   utt.groups.forEach((group, gi) => {
     const gStart = t;
     phrasesCmd.push({ T0: gStart - 0.18 });
-    unvoiced.push([gStart - 0.3, gStart]);
+    unvoiced.push([gStart - 0.3, gStart, 'pre']);
     let gemExtra = 0;
     const flat = [];
     group.forEach((ph, pi) => ph.moras.forEach((m, mi) => flat.push({ m, pi, mi, ph })));
@@ -246,6 +246,14 @@ export function scoreToFrames(score, P) {
     for (let i = i0; i < i1; i++) voiceT[i] = 0;
   }
   const voice = critSmooth(voiceT, om.voice, dt, 0);
+  // microprosody (P.f0.micro, semitones; 0 = off): f0 is raised at the onset of a vowel after a voiceless
+  // consonant (decaying over ~40 ms) and lowered during voiced obstruents
+  const microUp = new Float64Array(nF);
+  if (P.f0.micro) for (const iv of score.unvoiced) {
+    if (iv[2] === 'pre') continue;
+    const i0 = Math.max(0, Math.round(iv[1] * fr));
+    for (let i = i0; i < Math.min(nF, i0 + Math.round(0.12 * fr)); i++) microUp[i] = Math.max(microUp[i], Math.exp(-(i - i0) / fr / 0.04));
+  }
   const plT = new Float64Array(nF);
   for (const iv of score.breath) {
     const i0 = Math.max(0, Math.round(iv[0] * fr)), i1 = Math.min(nF, Math.round(iv[1] * fr));
@@ -303,6 +311,9 @@ export function scoreToFrames(score, P) {
     let lf = Math.log(F.base);
     for (const pc of score.phrasesCmd) lf += F.Ap * Gp(t - pc.T0);
     for (const ac of score.accents) lf += F.Aa * (Ga(t - ac.T1) - Ga(t - ac.T2));
+    // flutter (P.f0.flutter, semitones; 0 = off): slow quasi-random f0 wobble, Klatt & Klatt (1990) KLSYN88 FL
+    if (F.flutter) lf += F.flutter / 12 * Math.LN2 * (Math.sin(2 * Math.PI * 12.7 * t) + Math.sin(2 * Math.PI * 7.1 * t) + Math.sin(2 * Math.PI * 4.7 * t)) / 3;
+    if (F.micro) lf += F.micro / 12 * Math.LN2 * (microUp[i] - 0.5 * Math.min(1, expand[i]));
     const endness = Math.max(0, 1 - Pl[i] / (P.glottis.Pl * CMH2O));
     frames.push({
       area: A, velum: Math.max(0, velum[i]), f0: Math.exp(lf),

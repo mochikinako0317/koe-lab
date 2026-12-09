@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聞き比べテスト — 声の管</title>
+<meta name="description" content="同じ単語を 2 通りの合成音声で聞き比べ、どちらが人の声らしいかを選ぶテスト（30 組、約 5 分）。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#e6eae2, #18201c);
+    --grid: light-dark(#c9d5c6, #26332c);
+    --ink: light-dark(#22324a, #dbe4da);
+    --ink-soft: light-dark(#5b6878, #9aa8a0);
+    --pen: light-dark(#b3302a, #e8665c);
+    --field: light-dark(#f3f5f0, #121915);
+    --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    --gothic: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; color: var(--ink); font: 16px/1.75 var(--gothic);
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    display: flex; justify-content: center;
+  }
+  main { width: min(560px, 100% - 32px); padding: 48px 0 64px; }
+  h1 { font: 700 2rem/1.3 var(--mincho); letter-spacing: 0.12em; margin: 0 0 20px; }
+  p { margin: 0 0 14px; }
+  .soft { color: var(--ink-soft); font-size: 0.875rem; }
+  .sheet { background: var(--field); border: 1px solid var(--ink); padding: 28px 28px 24px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .primary {
+    background: var(--ink); color: var(--field); border: 0; padding: 12px 28px; font-weight: 700; letter-spacing: 0.08em;
+  }
+  .primary:disabled { opacity: 0.35; cursor: default; }
+  .quiet { background: none; border: 0; padding: 12px 8px; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .meter { height: 3px; background: var(--grid); margin: 0 0 28px; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--pen); transition: width 0.3s; }
+  .count { font: 500 0.875rem var(--mincho); color: var(--ink-soft); float: right; margin-top: -24px; }
+
+  .play {
+    display: grid; place-items: center; width: 112px; height: 112px; margin: 4px auto 28px; border-radius: 50%;
+    border: 2px solid var(--ink); background: var(--field);
+  }
+  .play svg { width: 40px; height: 40px; fill: var(--ink); margin-left: 6px; }
+  .play.on { border-color: var(--pen); }
+  .play.on svg { fill: var(--pen); }
+
+  label.q { display: block; font: 700 1rem var(--mincho); margin: 0 0 8px; }
+  input[type=text] {
+    width: 100%; font: 1.75rem/1.4 var(--mincho); letter-spacing: 0.1em; padding: 10px 14px;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 0;
+  }
+  .scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0 0 6px; }
+  .scale button {
+    padding: 10px 0; border: 1px solid var(--ink); background: var(--paper); font: 700 1.125rem var(--mincho);
+  }
+  .scale button[aria-pressed=true] { background: var(--ink); color: var(--field); }
+  .ends { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-soft); margin-bottom: 26px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .block { margin-top: 26px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 20px; font-size: 0.9375rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--grid); }
+  th { font: 700 0.875rem var(--mincho); }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .list { columns: 2; font-size: 0.875rem; }
+  .list div { break-inside: avoid; }
+  .list .miss { color: var(--pen); }
+  @media (max-width: 480px) { .sheet { padding: 22px 18px 20px; } h1 { font-size: 1.6rem; } }
+  .send { border: 2px solid var(--pen); padding: 16px 18px; margin: 0 0 22px; }
+  .send p { margin: 0 0 12px; font-weight: 700; }
+  .send .row { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
+  .send .ghost { background: var(--paper); color: var(--ink); border: 1px solid var(--ink); padding: 11px 20px; font-weight: 700; }
+  .send .msg { margin: 10px 0 0; font-weight: 400; font-size: 0.9375rem; }
+  .send textarea { width: 100%; height: 12em; margin-top: 10px; font: 0.875rem/1.5 inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
+</style>
+<style>
+  .ab { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 4px 0 24px; }
+  .ab .play { width: 100%; height: 96px; border-radius: 0; margin: 0; display: flex; gap: 10px; align-items: center; justify-content: center; font: 700 1.5rem var(--mincho); }
+  .ab .play svg { width: 26px; height: 26px; margin: 0; }
+  .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .pick button { padding: 14px 8px; border: 1px solid var(--ink); background: var(--paper); font-weight: 700; line-height: 1.5; }
+  .pick button:disabled { opacity: 0.35; cursor: default; }
+  .hint { text-align: center; margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="intro">
+    <h1>聞き比べテスト</h1>
+    <div class="sheet">
+      <p>同じ単語を A・B の 2 通りの声で聞きます。どちらが人の声らしいかを選んでください。全部で 30 組です。</p>
+      <p>5 分ほどかかります。イヤホンかヘッドホンで、静かな所でどうぞ。音は何度聞き直してもかまいません。違いがわかりにくいときは、近いと思うほうを選んでください。</p>
+      <p class="soft">答えは 1 問ごとにこのブラウザに保存されるので、途中でやめても続きから再開できます。終わったら結果をコピーして送ってください。研究の集計に使います。</p>
+      <div class="row block">
+        <button class="primary" id="startBtn">始める</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="trial" hidden>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+    <div class="count" id="count"></div>
+    <div class="sheet">
+      <p class="hint" id="word"></p>
+      <div class="ab">
+        <button class="play" id="playA" aria-label="A を聞く"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>A</button>
+        <button class="play" id="playB" aria-label="B を聞く"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>B</button>
+      </div>
+      <div class="q" style="font: 700 1rem var(--mincho); margin-bottom: 8px;">どちらが人の声らしいですか</div>
+      <div class="pick">
+        <button id="pickA" disabled>A</button>
+        <button id="pickB" disabled>B</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h1>ありがとうございました</h1>
+    <div class="sheet">
+      <div class="send">
+        <p>結果をコピーして送ってください。閉じる前にコピーしてください。</p>
+        <div class="row">
+          <button class="primary" id="copyBtn">結果をテキストでコピー</button>
+          <button class="ghost" id="dlBtn">JSONでダウンロード</button>
+        </div>
+        <p class="msg" id="sendMsg" role="status" hidden></p>
+        <textarea id="sendText" readonly hidden aria-label="結果のテキスト"></textarea>
+      </div>
+      <p>実は、どの組も片方は同じ合成音声で、もう片方はそれに少し手を加えたものでした。手を加えた声を選んだ回数です。</p>
+      <table>
+        <thead><tr><th>手の加え方</th><th class="n">手を加えた声を選んだ</th></tr></thead>
+        <tbody id="summary"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const manifest = await (await fetch('manifest.json')).json();
+const ITEMS = manifest.items, N = ITEMS.length, VAR = manifest.variants;
+const KEY = 'koe-listen2';
+let state = null;
+function newState() {
+  const order = [...Array(N).keys()];
+  for (let i = N - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { v: 1, order, aIsBase: order.map(() => Math.random() < 0.5), trials: [], started: new Date().toISOString(), done: false };
+}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.order?.length === N) state = s; } catch {}
+if (state && state.trials.length && !state.done) $('startBtn').textContent = `続きから（${state.trials.length + 1} 組目）`;
+
+let audA = null, audB = null, heard = { A: false, B: false }, plays = { A: 0, B: 0 }, t0 = 0;
+const src = (i, base) => `stim/${String(i).padStart(2, '0')}${base ? 'X' : 'Y'}.wav`;
+function hook(a, side) {
+  a.onplay = () => $('play' + side).classList.add('on');
+  a.onended = () => { $('play' + side).classList.remove('on'); heard[side] = true; ready(); if (side === 'A' && a.dataset.chain) { delete a.dataset.chain; setTimeout(() => play('B'), 350); } };
+  a.onpause = () => $('play' + side).classList.remove('on');
+}
+const ready = () => { const ok = heard.A && heard.B; $('pickA').disabled = $('pickB').disabled = !ok; };
+function play(side) {
+  const a = side === 'A' ? audA : audB, o = side === 'A' ? audB : audA;
+  o.pause(); plays[side]++; a.currentTime = 0; a.play().catch(() => { heard[side] = true; ready(); });
+}
+$('playA').onclick = () => play('A');
+$('playB').onclick = () => play('B');
+
+function showTrial() {
+  const k = state.trials.length;
+  if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showDone(); }
+  const idx = state.order[k], it = ITEMS[idx], ab = state.aIsBase[k];
+  $('count').textContent = `${k + 1} / ${N}`;
+  $('bar').style.width = `${(k / N) * 100}%`;
+  $('word').textContent = `「${it.w}」`;
+  heard = { A: false, B: false }; plays = { A: 0, B: 0 }; ready();
+  audA = new Audio(src(idx, ab)); audB = new Audio(src(idx, !ab));
+  hook(audA, 'A'); hook(audB, 'B');
+  audA.dataset.chain = '1';
+  t0 = performance.now();
+  play('A');
+}
+function choose(side) {
+  const k = state.trials.length, idx = state.order[k], ab = state.aIsBase[k];
+  const pickBase = (side === 'A') === ab;
+  state.trials.push({ i: idx, v: ITEMS[idx].v, aIsBase: ab, choice: side, pick: pickBase ? 'base' : 'variant', playsA: plays.A, playsB: plays.B, ms: Math.round(performance.now() - t0) });
+  audA.pause(); audB.pause(); save(); showTrial();
+}
+$('pickA').onclick = () => choose('A');
+$('pickB').onclick = () => choose('B');
+$('startBtn').onclick = () => { if (!state) state = newState(); $('intro').hidden = true; $('trial').hidden = false; save(); showTrial(); };
+
+// ---- results
+const pad = (n) => String(n).padStart(2, '0');
+const stamp = (d, sep = '-', mid = ' ', colon = ':') => `${d.getFullYear()}${sep}${pad(d.getMonth() + 1)}${sep}${pad(d.getDate())}${mid}${pad(d.getHours())}${colon}${pad(d.getMinutes())}`;
+function resultData() {
+  const when = new Date(state.finished || state.started);
+  const summary = Object.keys(VAR).map((v) => { const t = state.trials.filter((x) => x.v === v);
+    return { variant: v, label: VAR[v].label, chose_variant: t.filter((x) => x.pick === 'variant').length, total: t.length }; });
+  const items = state.trials.map((t, k) => ({ order: k + 1, i: t.i, word: ITEMS[t.i].w, variant: t.v, label: VAR[t.v].label,
+    a_is_base: t.aIsBase, choice: t.choice, pick: t.pick, playsA: t.playsA, playsB: t.playsB, ms: t.ms }));
+  return { test: '聞き比べテスト（声の管）', answered_at: stamp(when), answered_at_iso: when.toISOString(), started_at_iso: state.started, summary, items, when };
+}
+function resultText(R) {
+  const L = ['聞き比べテスト結果', `日時：${R.answered_at}`];
+  for (const s of R.summary) L.push(`${s.label}：手を加えた声を選んだ ${s.chose_variant}/${s.total}`);
+  for (const s of R.summary) {
+    L.push('', `[${s.label}]`);
+    for (const it of R.items.filter((x) => x.variant === s.variant)) L.push(`${it.word} → ${it.pick === 'variant' ? '手を加えた声' : 'もとの声'}`);
+  }
+  return L.join('\n');
+}
+function msg(text) { $('sendMsg').textContent = text; $('sendMsg').hidden = false; }
+function manual(text, body) { msg(text); const ta = $('sendText'); ta.value = body; ta.hidden = false; ta.focus(); ta.select(); }
+$('copyBtn').onclick = async () => {
+  const text = resultText(resultData());
+  try { await navigator.clipboard.writeText(text); $('sendText').hidden = true; msg('コピーしました'); }
+  catch { manual('自動でコピーできませんでした。下の文字をすべて選んでコピーしてください。', text); }
+};
+$('dlBtn').onclick = () => {
+  const R = resultData(), when = R.when; delete R.when;
+  const json = JSON.stringify(R, null, 2), name = `listening-test2-result-${stamp(when, '', '-', '')}.json`;
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $('sendText').hidden = true; msg(`${name} を保存しました`);
+  } catch { manual('ダウンロードできませんでした。下の文字をすべて選んでコピーしてください。', json); }
+};
+function showDone() {
+  $('intro').hidden = true; $('trial').hidden = true; $('done').hidden = false;
+  const tb = $('summary'); tb.textContent = '';
+  for (const s of resultData().summary) {
+    const tr = document.createElement('tr');
+    for (const [v, cls] of [[s.label, ''], [`${s.chose_variant} / ${s.total}`, 'n']]) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.appendChild(td); }
+    tb.appendChild(tr);
+  }
+}
+if (state && state.done) showDone();
+</script>
+</body>
+</html>
