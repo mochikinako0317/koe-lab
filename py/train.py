@@ -74,7 +74,9 @@ def cons_block(c, full):
 
 def vowel_block(v):
     if full.get('model') == 'geo':   # articulator positions (jaw deg, tongue/tip cm, lips cm)
-        return ([(f'geo.vowels.{v}.{k}', 'abs', r) for k, r in (('jaw', 4.0), ('bx', 0.8), ('by', 0.8), ('tx', 0.8), ('ty', 0.8))]
+        # step range around the current value, clipped to the physical box used by fit_geo_vowels.py (jaw >= 0: no over-closure)
+        return ([(f'geo.vowels.{v}.{k}', 'absb', r) for k, r in (('jaw', (4.0, 0, 20)), ('bx', (0.8, 2.5, 6.4)), ('by', (0.8, 5.5, 9.8)),
+                                                                  ('tx', (0.8, 5.0, 7.4)), ('ty', (0.8, 6.5, 9.6)))]
                 + [(f'geo.vowels.{v}.lipH', 'box', (0.05, 2.5)), (f'geo.vowels.{v}.lipW', 'box', (1.0, 3.5))])
     return [(f'vowels.{v}.q.{k}', 'abs', 0.8) for k in range(5)] + [(f'vowels.{v}.lip', 'box', (0.1, 6.0))]
 
@@ -125,6 +127,7 @@ def encode(spec, full):
     for path, kind, r in spec:
         v = get(full, path)
         if kind == 'abs': l, h = v - r, v + r
+        elif kind == 'absb': l, h = max(v - r[0], r[1]), min(v + r[0], r[2])
         elif kind == 'rel': l, h = v * r[0], v * r[1]
         else: l, h = r
         v = min(max(v, l), h)
