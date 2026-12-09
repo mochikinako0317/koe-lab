@@ -5,6 +5,7 @@
 //   mora: c = consonant symbol or null, v = 'a'|'i'|'u'|'e'|'o'|'N'|'cl', dv = devoiced vowel.
 import { vowelArea, constrict, setLips, N, N_LIP } from './model.js';
 import { PALATALIZED } from './params.js';
+import { articulate, areaFromState, applyGestures, GEO_KEYS } from './geo.js';
 
 const CMH2O = 980;
 const PAUSE = 0.28, LEAD_IN = 0.12, TAIL = 0.22;
@@ -210,17 +211,20 @@ export function scoreToFrames(score, P) {
   const time = (i) => i * dt;
   const om = P.tiers;
   // body: vowel targets (q vector + lip)
-  const K = P.vowels.a.q.length;
+  const geo = P.model === 'geo';
+  const K = geo ? GEO_KEYS.length - 1 : P.vowels.a.q.length;   // last tier = lips
   const keys = score.body.slice().sort((a, b) => a[0] - b[0]);
   const tq = Array.from({ length: K + 1 }, () => new Float64Array(nF));
   let ki = 0, cur = keys[0]?.[1] || 'a';
   for (let i = 0; i < nF; i++) {
     while (ki < keys.length && keys[ki][0] <= time(i)) { cur = keys[ki][1]; ki++; }
+    if (geo) { const V = P.geo.vowels[cur]; for (let k = 0; k <= K; k++) tq[k][i] = V[GEO_KEYS[k]]; continue; }
     const V = P.vowels[cur];
     for (let k = 0; k < K; k++) tq[k][i] = V.q[k];
     tq[K][i] = V.lip;
   }
-  const sq = tq.map((arr) => critSmooth(arr, om.body, dt));
+  // geo: jaw/tongue on the body tier, lip height and width on the lip tier
+  const sq = tq.map((arr, k) => critSmooth(arr, geo && GEO_KEYS[k].startsWith('lip') ? om.lips : om.body, dt));
   // simple interval tiers
   const tier = (intervals, base, omega, valIdx = 2) => {
     const a = new Float64Array(nF).fill(base);
@@ -260,8 +264,20 @@ export function scoreToFrames(score, P) {
   const q = new Float64Array(K);
   for (let i = 0; i < nF; i++) {
     const t = time(i);
+    let A;
+    if (geo) {
+      const art = {}; GEO_KEYS.forEach((key, k) => { art[key] = sq[k][i]; });
+      const gl = [];
+      for (let g = 0; g < score.gest.length; g++) {
+        const G = score.gest[g], ac = acts[g], j = i - ac.i0;
+        if (j < 0 || j >= ac.a.length) continue;
+        const act = Math.min(1.3, Math.max(0, ac.a[j]));
+        if (act > 1e-3) gl.push({ kind: G.kind, x: G.x, ac: G.ac, act });
+      }
+      A = areaFromState(applyGestures(articulate(art), gl, P.geo.tipReach)).A;
+    } else {
     for (let k = 0; k < K; k++) q[k] = sq[k][i];
-    const A = vowelArea(q, Math.max(0, sq[K][i]));
+    A = vowelArea(q, Math.max(0, sq[K][i]));
     let lip = A[N - 1];
     for (let g = 0; g < score.gest.length; g++) {
       const G = score.gest[g], ac = acts[g];
@@ -279,6 +295,7 @@ export function scoreToFrames(score, P) {
       if (j < 0 || j >= ac.a.length) continue;
       const act = Math.min(1, Math.max(0, ac.a[j]));
       if (act > 1e-3) constrict(A, G.x, G.w, G.ac, act);
+    }
     }
     let lf = Math.log(F.base);
     for (const pc of score.phrasesCmd) lf += F.Ap * Gp(t - pc.T0);

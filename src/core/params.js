@@ -3,6 +3,8 @@
 //   uvular ~10.3, velar ~11-12.8, palatal ~13.7, postalveolar ~15.0,
 //   alveolar ~15.7, teeth ~16.6, lips 17.5.
 export const DEFAULT_PARAMS = {
+  model: 'area',   // 'area' (direct area function) or 'geo' (jaw/tongue/lips geometry, src/core/geo.js)
+  geo: { tipReach: 4.0, vowels: {"a": {"jaw": 12.8619, "bx": 3.3495, "by": 6.5251, "tx": 6.3236, "ty": 8.0492, "lipH": 1.6131, "lipW": 2.9455}, "i": {"jaw": 5.1582, "bx": 4.4872, "by": 8.4182, "tx": 6.3795, "ty": 7.8987, "lipH": 0.7113, "lipW": 1.7404}, "u": {"jaw": 4.8461, "bx": 3.5009, "by": 5.8684, "tx": 5.9439, "ty": 8.4891, "lipH": 0.2958, "lipW": 1.0396}, "e": {"jaw": 8.8881, "bx": 4.9177, "by": 7.8001, "tx": 6.3417, "ty": 8.2518, "lipH": 1.5888, "lipW": 2.9423}, "o": {"jaw": 8.0413, "bx": 2.6236, "by": 7.0481, "tx": 6.3715, "ty": 8.0565, "lipH": 0.1557, "lipW": 2.4666}} },
   frameRate: 400,
   mora: 0.13,
   rate: 1.0,
