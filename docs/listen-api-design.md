@@ -1,4 +1,10 @@
-# 聴取テストの回答を匿名で自動送信する（設計案・未実装）
+# 聴取テストの回答を匿名で自動送信する
+
+**状態（2026-12-09）**: 実装・公開済み。API は `https://koe-listen-api.battlecatsgachasim.workers.dev/v1/responses`（コードは `api/`）。決定: GitHub Pages + Workers + D1、TBC_Roll と同じアカウント、「日本語は母語か」を追加、「送信して結果を見る」で送信、Turnstile は入れない。
+
+実装して分かったこと:
+- workers.dev のサブドメインは `battlecatsgachasim`。個人名ではないが、同じアカウントの別の公開物（TBC_Roll）と結びつく。
+- 送り手ごとの流量制限（Workers の Rate Limiting、60 秒に 3 件）は、公式にも「1 か所で数える近似」で、本番では 4 件目も通った。確実な歯止めは D1 で数える 1 日 500 件・合計 5,000 件の上限。
 
 2026-12-09。テスト 1（`web/listen/`）とテスト 2（`web/listen2/`）の回答を、GitHub Pages の画面から
 Cloudflare Workers の API に送り、D1 に保存する。今のコピー・ダウンロードは、送れなかったときの予備として残す。

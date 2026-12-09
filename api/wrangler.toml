@@ -1,0 +1,26 @@
+# koe-listen-api — anonymous answers of the koe-lab listening tests (docs/listen-api-design.md)
+name = "koe-listen-api"
+main = "src/index.js"
+compatibility_date = "2026-07-01"
+workers_dev = true
+preview_urls = false
+
+# no request logs: nothing about senders is kept
+[observability]
+enabled = false
+
+[vars]
+ALLOWED_ORIGINS = "https://mochikinako0317.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "koe-listen"
+database_id = "ad340970-66f4-4929-8ddf-94e8f03c5a54"
+
+# per-sender limit (key = hash of IP + secret daily salt, never stored)
+[[ratelimits]]
+name = "RL"
+namespace_id = "7301"
+simple = { limit = 3, period = 60 }
+
+# secret (not in git): RL_SALT  ->  wrangler secret put RL_SALT

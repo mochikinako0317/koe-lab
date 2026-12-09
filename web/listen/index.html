@@ -93,7 +93,8 @@
     <div class="sheet">
       <p>短い単語を 60 個聞きます。それぞれ、聞こえたとおりにひらがなで書いて、人の声らしさを 5 段階で選んでください。</p>
       <p>10 分ほどかかります。イヤホンかヘッドホンで、静かな所でどうぞ。音は何度聞き直してもかまいません。</p>
-      <p class="soft" id="saveNote">答えは 1 問ごとにこのブラウザに保存されるので、途中でやめても続きから再開できます。終わったら結果をコピーして送ってください。研究の集計に使います。</p>
+      <p>回答は匿名で、研究の目的にだけ使います。名前やメールアドレスなど、あなたが誰か分かる情報は集めません。最後に「送信して結果を見る」を押すと、回答が送られます。</p>
+      <p class="soft" id="saveNote">答えは 1 問ごとにこのブラウザに保存されるので、途中でやめても続きから再開できます。</p>
       <div class="row block">
         <button class="primary" id="startBtn">始める</button>
       </div>
@@ -108,7 +109,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v17l14-8.5z"/></svg>
       </button>
       <label class="q" for="ans">聞こえたとおりに</label>
-      <input type="text" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja" placeholder="ひらがなで">
+      <input type="text" id="ans" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja" placeholder="ひらがなで">
       <div class="block">
         <div class="q" id="natLabel" style="font: 700 1rem var(--mincho); margin-bottom: 8px;">人の声らしさ</div>
         <div class="scale" role="group" aria-labelledby="natLabel" id="scale"></div>
@@ -121,17 +122,33 @@
     </div>
   </section>
 
+  <section id="survey" hidden>
+    <h1>最後に</h1>
+    <div class="sheet">
+      <p>聞いた環境について教えてください。どれも答えなくてかまいません。</p>
+      <div id="surveyForm"></div>
+      <div class="row block">
+        <button class="primary" id="submitBtn">送信して結果を見る</button>
+      </div>
+    </div>
+  </section>
+
   <section id="done" hidden>
     <h1>ありがとうございました</h1>
     <div class="sheet">
       <div class="send">
-        <p>結果をコピーして送ってください。閉じる前にコピーしてください。</p>
-        <div class="row">
-          <button class="primary" id="copyBtn">結果をテキストでコピー</button>
-          <button class="ghost" id="dlBtn">JSONでダウンロード</button>
+        <p class="status" id="sendStatus" role="status" hidden></p>
+        <p class="receipt" id="receipt" hidden></p>
+        <div class="row"><button class="primary" id="retryBtn" hidden>もう一度送る</button></div>
+        <div id="fallback" hidden>
+          <p id="fallbackNote">結果をコピーして送ってください。閉じる前にコピーしてください。</p>
+          <div class="row">
+            <button class="primary" id="copyBtn">結果をテキストでコピー</button>
+            <button class="ghost" id="dlBtn">JSONでダウンロード</button>
+          </div>
+          <p class="msg" id="sendMsg" role="status" hidden></p>
+          <textarea id="sendText" readonly hidden aria-label="結果のテキスト"></textarea>
         </div>
-        <p class="msg" id="sendMsg" role="status" hidden></p>
-        <textarea id="sendText" readonly hidden aria-label="結果のテキスト"></textarea>
       </div>
       <p>実は 3 種類の声を混ぜていました。あなたの結果です。</p>
       <table>
@@ -145,6 +162,8 @@
 </main>
 
 <script type="module">
+import { canSend, newId, buildSurvey, send, MESSAGES, SURVEY_CSS } from '../common/submit.js';
+{ const st = document.createElement('style'); st.textContent = SURVEY_CSS; document.head.appendChild(st); }
 const COND_NAME = { A: '物理の管（学習前）', B: '物理の管（学習後）', C: '録音から作った合成音' };
 const $ = (id) => document.getElementById(id);
 const manifest = await (await fetch('manifest.json')).json();
@@ -188,7 +207,7 @@ async function connect() {
 try { const s = JSON.parse(localStorage.getItem('koe-listen') || 'null'); if (s && s.order?.length === N) state = s; } catch {}
 const ready = connect().then(() => {
   if (state && state.trials.length && !state.done) $('startBtn').textContent = `続きから（${state.trials.length + 1} 問目）`;
-  if (state && state.done) showDone();
+  if (state && state.done) showEnd();
 });
 if (state && state.trials.length && !state.done) $('startBtn').textContent = `続きから（${state.trials.length + 1} 問目）`;
 
@@ -215,7 +234,7 @@ $('playBtn').onclick = play;
 
 function showTrial() {
   const k = state.trials.length;
-  if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showDone(); }
+  if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showEnd(); }
   const wi = state.order[k];
   $('count').textContent = `${k + 1} / ${N}`;
   $('bar').style.width = `${(k / N) * 100}%`;
@@ -321,8 +340,50 @@ $('dlBtn').onclick = async () => {
   }
 };
 
+// ---- end: optional questions, then anonymous sending (GitHub Pages); claude.ai keeps copy / download
+let getSurvey = null;
+function showEnd() {
+  if (canSend() && !state.submitted) {
+    $('intro').hidden = true; $('trial').hidden = true; $('survey').hidden = false;
+    getSurvey = buildSurvey($('surveyForm'), state.survey || {});
+    return;
+  }
+  showDone();
+}
+$('submitBtn').onclick = () => {
+  state.survey = getSurvey(); state.submitted = true;
+  if (!state.sid) state.sid = newId();
+  save(); showDone();
+};
+function payload() {
+  const R = resultData();
+  return { schema: 1, test: 'listen1', submission_id: state.sid, stim: 'listen1-seed' + manifest.seed, survey: state.survey || null,
+    result: { rot: R.rot, summary: R.summary, items: R.items } };
+}
+let sending = false;
+function sendView(kind) {
+  const st = $('sendStatus');
+  st.hidden = false; st.textContent = MESSAGES[kind]; st.className = 'status' + (kind === 'ok' || kind === 'sending' ? '' : ' bad');
+  $('receipt').hidden = kind !== 'ok';
+  if (kind === 'ok') $('receipt').textContent = `受付番号 ${state.receipt}（回答を取り消したいときは、この番号を伝えてください）`;
+  $('retryBtn').hidden = !(kind === 'retry' || kind === 'rate');
+  $('fallback').hidden = kind === 'ok' || kind === 'sending';
+  $('fallbackNote').textContent = '送信できないときは、結果をコピーかダウンロードして送ってください。';
+}
+async function doSend() {
+  if (state.receipt) return sendView('ok');
+  if (sending) return;
+  sending = true; $('retryBtn').disabled = true; sendView('sending');
+  const r = await send(payload());
+  sending = false; $('retryBtn').disabled = false;
+  if (r.kind === 'ok') { state.receipt = r.receipt; save(); }
+  sendView(r.kind);
+}
+$('retryBtn').onclick = doSend;
+
 function showDone() {
-  $('intro').hidden = true; $('trial').hidden = true; $('done').hidden = false;
+  $('intro').hidden = true; $('trial').hidden = true; $('survey').hidden = true; $('done').hidden = false;
+  if (canSend()) doSend(); else $('fallback').hidden = false;
   const by = { A: [0, 0, 0, 0], B: [0, 0, 0, 0], C: [0, 0, 0, 0] };
   const tb = $('summary'); tb.textContent = '';
   const list = $('list'); list.textContent = '';

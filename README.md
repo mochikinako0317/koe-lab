@@ -43,9 +43,10 @@ node tools/build.mjs && open web/dist/index.html
 - 声の管（かなを打つと、声道の形と音が動く）: https://mochikinako0317.github.io/koe-lab/web/dist/
 - 聞き取りテスト（60 語、約 10 分）: https://mochikinako0317.github.io/koe-lab/web/listen/
 - 聞き比べテスト（30 組、約 5 分、どちらが人の声らしいか）: https://mochikinako0317.github.io/koe-lab/web/listen2/
-  - 結果は `data/listen2_results/` に置いて `python3 py/listen2_analyze.py data/listen2_results/` で集計します。
-  - 答えは各自のブラウザにだけ保存されます。終わったら結果画面の「結果をテキストでコピー」か「JSONでダウンロード」で送ってもらい、
-    `data/listen_results/` に置いて `python3 py/listen_analyze.py data/listen_results/` で集計します。
+  - 集計は `python3 py/listen2_analyze.py data/listen2_results/`。
+  - 回答は匿名で Cloudflare Workers + D1（`api/`）に送られます。名前・メール・IP アドレスなどは集めません（`docs/listen-api-design.md`）。
+    管理者は `python3 py/fetch_responses.py` で `data/listen_results/`・`data/listen2_results/`（git に入れない）に取り出し、
+    `python3 py/listen_analyze.py data/listen_results/` で集計します。送れなかった人はコピーかダウンロードで送り、同じフォルダに置きます。
 
 ## 作成について
 この研究は、Claude Code（Anthropic の Claude）が自律的に設計・実装・検証しました。
