@@ -93,7 +93,7 @@
     <div class="sheet">
       <p>短い単語を 60 個聞きます。それぞれ、聞こえたとおりにひらがなで書いて、人の声らしさを 5 段階で選んでください。</p>
       <p>10 分ほどかかります。イヤホンかヘッドホンで、静かな所でどうぞ。音は何度聞き直してもかまいません。</p>
-      <p class="soft" id="saveNote">答えは 1 問ごとに保存されるので、途中でやめても続きから再開できます。答えはこのページの作成者だけが読み、研究の集計に使います。</p>
+      <p class="soft" id="saveNote">答えは 1 問ごとにこのブラウザに保存されるので、途中でやめても続きから再開できます。終わったら結果をコピーして送ってください。研究の集計に使います。</p>
       <div class="row block">
         <button class="primary" id="startBtn">始める</button>
       </div>
@@ -300,6 +300,15 @@ $('dlBtn').onclick = async () => {
   const R = resultData(), when = R.when; delete R.when;
   const json = JSON.stringify(R, null, 2);
   const name = `listening-test-result-${localStamp(when, '', '-', '')}.json`;
+  if (!window.claude?.use) {   // an ordinary web page (e.g. GitHub Pages): a normal browser download
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      $('sendText').hidden = true; $('sendMsg').textContent = `${name} を保存しました`; $('sendMsg').hidden = false;
+    } catch { showManual('ダウンロードできませんでした。下の文字をすべて選んでコピーしてください。', json); }
+    return;
+  }
   let dl = null;
   try { dl = await Promise.race([window.claude?.use ? window.claude.use('downloads') : null, new Promise((r) => setTimeout(() => r(null), 5000))]); } catch {}
   if (!dl) return showManual('ここではダウンロードできません。下の文字をすべて選んでコピーしてください。', json);
