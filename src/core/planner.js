@@ -277,7 +277,7 @@ export function scoreToFrames(score, P) {
         const act = Math.min(1.3, Math.max(0, ac.a[j]));
         if (act > 1e-3) gl.push({ kind: G.kind, x: G.x, ac: G.ac, act, groove: !!G.groove });
       }
-      A = areaFromState(applyGestures(articulate(art), gl, P.geo.tipReach)).A;
+      A = areaFromState(applyGestures(articulate(art), gl, P.geo.tipReach, P.geo.bladeLen ?? 0)).A;
     } else {
     for (let k = 0; k < K; k++) q[k] = sq[k][i];
     A = vowelArea(q, Math.max(0, sq[K][i]));

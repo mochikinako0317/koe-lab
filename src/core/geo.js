@@ -203,7 +203,7 @@ function naturalBlade(s, len) {
 // apply consonant gestures to an articulated state.
 //   g = {kind:'lip'|'con', x (cm from glottis on the 17.5 cm tube), ac (cm^2), act (0..1.3)}
 // tongue constrictions within tipReach of the lips move the tip; further back they move the body
-export function applyGestures(s, gests, tipReach = 4.0) {
+export function applyGestures(s, gests, tipReach = 4.0, bladeLen = GEO.bladeLen) {
   const st = { ...s, C: [...s.C], T: [...s.T] };
   for (const g of gests) {
     if (g.kind === 'lip') { st.lipH = st.lipH + g.act * (Math.max(0, g.ac) / st.lipW - st.lipH); continue; }
@@ -211,11 +211,11 @@ export function applyGestures(s, gests, tipReach = 4.0) {
     if (D <= tipReach) {
       const tgt = [P[0] + n[0] * gap, P[1] + n[1] * gap];
       st.T = [st.T[0] + g.act * (tgt[0] - st.T[0]), st.T[1] + g.act * (tgt[1] - st.T[1])];
-      if (g.groove && GEO.bladeLen > 0) {
+      if (g.groove && bladeLen > 0) {
         // raise the blade along the ridge: a point bladeLen behind the tip, at the same gap from the wall
-        const w = wallPoint(D + GEO.bladeLen), tb = [w.P[0] + w.n[0] * gap, w.P[1] + w.n[1] * gap];
+        const w = wallPoint(D + bladeLen), tb = [w.P[0] + w.n[0] * gap, w.P[1] + w.n[1] * gap];
         const a = Math.min(1, g.act);
-        const B0 = st.B || naturalBlade(st, GEO.bladeLen);
+        const B0 = st.B || naturalBlade(st, bladeLen);
         st.B = [B0[0] + a * (tb[0] - B0[0]), B0[1] + a * (tb[1] - B0[1])];
       }
     } else {
