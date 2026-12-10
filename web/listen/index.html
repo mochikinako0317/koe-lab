@@ -157,6 +157,7 @@
       </table>
       <p class="soft">「物理の管」は、録音を使わず、喉から唇までの管の空気と音の計算だけで作った声です。「録音から作った合成音」は OpenJTalk（録音した人の声から学習した合成器）です。</p>
       <div class="list" id="list"></div>
+      <p class="soft">もう一つ、2 つの声を聞き比べるテスト（約 5 分）もあります。よければ <a href="../listen2/">聞き比べテスト</a> もどうぞ。</p>
     </div>
   </section>
 </main>
@@ -232,11 +233,20 @@ function play() {
 }
 $('playBtn').onclick = play;
 
+// Remaining time shown next to the counter: the listener's own pace once a few answers are in, else 10 s per item.
+const pace = { t: 0, k: 0 };
+function remain(k) {
+  if (!pace.t) { pace.t = performance.now(); pace.k = k; }
+  const n = k - pace.k, sec = n >= 5 ? (performance.now() - pace.t) / 1000 / n : 10;
+  const min = Math.ceil(((N - k) * Math.min(Math.max(sec, 4), 30)) / 60);
+  return min <= 1 ? 'あと 1 分ほど' : `あと約 ${min} 分`;
+}
+
 function showTrial() {
   const k = state.trials.length;
   if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showEnd(); }
   const wi = state.order[k];
-  $('count').textContent = `${k + 1} / ${N}`;
+  $('count').textContent = `${k + 1} / ${N}　${remain(k)}`;
   $('bar').style.width = `${(k / N) * 100}%`;
   $('ans').value = ''; nat = 0; plays = 0; update();
   [...scale.children].forEach((c) => c.setAttribute('aria-pressed', 'false'));

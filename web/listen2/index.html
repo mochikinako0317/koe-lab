@@ -196,11 +196,20 @@ function play(side) {
 $('playA').onclick = () => play('A');
 $('playB').onclick = () => play('B');
 
+// Remaining time shown next to the counter: the listener's own pace once a few answers are in, else 8 s per item.
+const pace = { t: 0, k: 0 };
+function remain(k) {
+  if (!pace.t) { pace.t = performance.now(); pace.k = k; }
+  const n = k - pace.k, sec = n >= 5 ? (performance.now() - pace.t) / 1000 / n : 8;
+  const min = Math.ceil(((N - k) * Math.min(Math.max(sec, 4), 30)) / 60);
+  return min <= 1 ? 'あと 1 分ほど' : `あと約 ${min} 分`;
+}
+
 function showTrial() {
   const k = state.trials.length;
   if (k >= N) { state.done = true; state.finished = new Date().toISOString(); save(); return showEnd(); }
   const idx = state.order[k], it = ITEMS[idx], ab = state.aIsBase[k];
-  $('count').textContent = `${k + 1} / ${N}`;
+  $('count').textContent = `${k + 1} / ${N}　${remain(k)}`;
   $('bar').style.width = `${(k / N) * 100}%`;
   $('word').textContent = `「${it.w}」`;
   heard = { A: false, B: false }; plays = { A: 0, B: 0 }; ready();
