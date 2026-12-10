@@ -177,6 +177,7 @@ export function buildScore(utt, P) {
       lastV = v;
     });
     breath.push([gStart - 0.16, t]);
+    if (P.f0.Aend) phrasesCmd.push({ T0: t - 0.35, A: -P.f0.Aend });   // final lowering (negative phrase command)
     // accent commands per accent phrase
     let k0 = 0;
     group.forEach((ph) => {
@@ -258,6 +259,9 @@ export function scoreToFrames(score, P) {
   for (const iv of score.breath) {
     const i0 = Math.max(0, Math.round(iv[0] * fr)), i1 = Math.min(nF, Math.round(iv[1] * fr));
     for (let i = i0; i < i1; i++) plT[i] = P.glottis.Pl * CMH2O;
+    // optional gradual release of lung pressure after the last mora (seconds); humans fade out, the default cuts off
+    const fall = P.glottis.fall || 0;
+    if (fall > 0) for (let i = i1; i < Math.min(nF, i1 + Math.round(fall * fr)); i++) plT[i] = Math.max(plT[i], P.glottis.Pl * CMH2O * (1 - (i - i1) / (fall * fr)) ** 2);   // quadratic: drops fast first, like a human fade
   }
   const Pl = critSmooth(plT, 45, dt, 0);
   // gestures -> activation tracks
@@ -309,7 +313,7 @@ export function scoreToFrames(score, P) {
     }
     }
     let lf = Math.log(F.base);
-    for (const pc of score.phrasesCmd) lf += F.Ap * Gp(t - pc.T0);
+    for (const pc of score.phrasesCmd) lf += (pc.A ?? F.Ap) * Gp(t - pc.T0);
     for (const ac of score.accents) lf += F.Aa * (Ga(t - ac.T1) - Ga(t - ac.T2));
     // flutter (P.f0.flutter, semitones; 0 = off): slow quasi-random f0 wobble, Klatt & Klatt (1990) KLSYN88 FL
     if (F.flutter) lf += F.flutter / 12 * Math.LN2 * (Math.sin(2 * Math.PI * 12.7 * t) + Math.sin(2 * Math.PI * 7.1 * t) + Math.sin(2 * Math.PI * 4.7 * t)) / 3;

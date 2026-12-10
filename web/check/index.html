@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>聞き分けの確認 — 声の管</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#e6eae2, #18201c);
+    --grid: light-dark(#c9d5c6, #26332c);
+    --ink: light-dark(#22324a, #dbe4da);
+    --ink-soft: light-dark(#5b6878, #9aa8a0);
+    --pen: light-dark(#b3302a, #e8665c);
+    --field: light-dark(#f3f5f0, #121915);
+    --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    --gothic: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.75 var(--gothic);
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  main { max-width: 36rem; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font: 700 2rem/1.3 var(--mincho); letter-spacing: 0.12em; margin: 0 0 20px; }
+  h2 { font: 700 1.125rem/1.4 var(--mincho); margin: 28px 0 8px; }
+  p { margin: 0 0 12px; }
+  .soft { color: var(--ink-soft); font-size: 0.875rem; }
+  .sheet { background: var(--field); border: 1px solid var(--ink); padding: 28px 28px 24px; }
+  button { font: inherit; cursor: pointer; }
+  .primary { background: var(--ink); color: var(--field); border: 0; padding: 12px 28px; font-weight: 700; letter-spacing: 0.08em; }
+  .primary:disabled { opacity: 0.35; cursor: default; }
+  :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+  .meter { height: 3px; background: var(--grid); margin: 0 0 28px; }
+  .meter > i { display: block; height: 100%; width: 0; background: var(--pen); transition: width 0.3s; }
+  .count { font: 500 0.875rem var(--mincho); color: var(--ink-soft); float: right; margin-top: -24px; }
+  .pair { display: flex; gap: 16px; justify-content: center; margin: 8px 0 24px; }
+  .play { width: 96px; height: 96px; border-radius: 50%; border: 2px solid var(--ink); background: var(--field); color: var(--ink);
+          font: 700 1.5rem var(--mincho); }
+  .play.on { border-color: var(--pen); color: var(--pen); }
+  .answers { display: flex; gap: 12px; }
+  .answers button { flex: 1; padding: 14px 0; border: 1px solid var(--ink); background: var(--field); color: var(--ink); font-weight: 700; }
+  .answers button:disabled { opacity: 0.35; cursor: default; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+  th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--grid); font-weight: 400; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+  .row .t { flex: 1; }
+  .row button { border: 1px solid var(--ink); background: var(--field); color: var(--ink); padding: 4px 10px; font-size: 0.875rem; }
+</style>
+</head>
+<body>
+<main>
+  <section id="intro">
+    <h1>聞き分けの確認</h1>
+    <div class="sheet">
+      <p>次の聞き取りテストに入れる前に、声の変更が人の耳で聞き分けられるかを確かめます。</p>
+      <p>2 つの音を続けて聞き、同じか違うかを選んでください。全部で 12 問、2 分ほどです。</p>
+      <p><button class="primary" id="startBtn">始める</button></p>
+    </div>
+  </section>
+
+  <section id="trial" hidden>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+    <div class="count" id="count"></div>
+    <div class="sheet">
+      <div class="pair">
+        <button class="play" id="p1" aria-label="1 つ目を聞く">1</button>
+        <button class="play" id="p2" aria-label="2 つ目を聞く">2</button>
+      </div>
+      <div class="answers">
+        <button id="same" disabled>同じ</button>
+        <button id="diff" disabled>違う</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h1>結果</h1>
+    <div class="sheet">
+      <table>
+        <thead><tr><th>変更</th><th class="n">当たり</th></tr></thead>
+        <tbody id="summary"></tbody>
+      </table>
+      <p class="soft">6 問中 5 問以上当たれば、聞き分けられていると考えます。当てずっぽうでも平均 3 問は当たります。</p>
+      <p>この結果を送ってください。</p>
+      <h2>聞き比べ</h2>
+      <p class="soft">変更が分かったうえで、どちらが人の声らしいか、感想があれば教えてください。</p>
+      <div id="reveal"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const M = await (await fetch('manifest.json')).json();
+const src = (i, v) => `stim/${String(i).padStart(2, '0')}${v}.wav`;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// 6 trials per variant (4 words + 2 sentences), half of them different
+const words = M.items.filter((x) => !x.sentence).map((x) => x.i), sents = M.items.filter((x) => x.sentence).map((x) => x.i);
+const trials = [];
+for (const v of ['V', 'W']) {
+  const its = [...shuffle([...words]).slice(0, 4), ...sents];
+  const diff = shuffle([true, true, true, false, false, false]);
+  its.forEach((i, k) => {
+    const pair = diff[k] ? shuffle(['O', v]) : (Math.random() < 0.5 ? ['O', 'O'] : [v, v]);
+    trials.push({ i, v, diff: diff[k], pair });
+  });
+}
+shuffle(trials);
+
+let k = 0, a1 = null, a2 = null, heard = [false, false];
+function ready() { $('same').disabled = $('diff').disabled = !(heard[0] && heard[1]); }
+function hook(a, n, next) {
+  a.onplay = () => $(`p${n}`).classList.add('on');
+  a.onended = () => { $(`p${n}`).classList.remove('on'); heard[n - 1] = true; ready(); if (next && !heard[1]) setTimeout(() => next.play().catch(() => {}), 400); };
+}
+function show() {
+  if (k >= trials.length) return finish();
+  const t = trials[k];
+  $('count').textContent = `${k + 1} / ${trials.length}`;
+  $('bar').style.width = `${(k / trials.length) * 100}%`;
+  heard = [false, false]; ready();
+  a1 = new Audio(src(t.i, t.pair[0])); a2 = new Audio(src(t.i, t.pair[1]));
+  hook(a1, 1, a2); hook(a2, 2, null);
+  a1.play().catch(() => {});
+}
+$('p1').onclick = () => { a1.currentTime = 0; a1.play().catch(() => {}); };
+$('p2').onclick = () => { a2.currentTime = 0; a2.play().catch(() => {}); };
+const answer = (saidDiff) => { a1.pause(); a2.pause(); trials[k].said = saidDiff; k++; show(); };
+$('same').onclick = () => answer(false);
+$('diff').onclick = () => answer(true);
+$('startBtn').onclick = () => { $('intro').hidden = true; $('trial').hidden = false; show(); };
+
+function finish() {
+  $('trial').hidden = true; $('done').hidden = false;
+  for (const v of ['V', 'W']) {
+    const ts = trials.filter((t) => t.v === v), ok = ts.filter((t) => t.said === t.diff).length;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${M.voices[v]}</td><td class="n">${ok} / ${ts.length}</td>`;
+    $('summary').appendChild(tr);
+  }
+  for (const it of M.items) {
+    const row = document.createElement('div'); row.className = 'row';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = it.t; row.appendChild(t);
+    for (const [v, name] of [['O', '元'], ['V', '文末'], ['W', '強く']]) {
+      const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-label', `${it.t}、${M.voices[v]}`);
+      b.onclick = () => new Audio(src(it.i, v)).play().catch(() => {});
+      row.appendChild(b);
+    }
+    $('reveal').appendChild(row);
+  }
+  const legend = document.createElement('p'); legend.className = 'soft';
+  legend.textContent = `元＝${M.voices.O}、文末＝${M.voices.V}、強く＝${M.voices.W}`;
+  $('reveal').appendChild(legend);
+}
+</script>
+</body>
+</html>

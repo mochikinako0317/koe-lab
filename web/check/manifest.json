@@ -1,0 +1,49 @@
+{
+ "voices": {
+  "O": "元の声（r4）",
+  "V": "文末で下げる",
+  "W": "アクセントを強く＋文末で下げる"
+ },
+ "items": [
+  {
+   "i": 0,
+   "t": "実家",
+   "sentence": false
+  },
+  {
+   "i": 1,
+   "t": "廃止",
+   "sentence": false
+  },
+  {
+   "i": 2,
+   "t": "分類",
+   "sentence": false
+  },
+  {
+   "i": 3,
+   "t": "出頭",
+   "sentence": false
+  },
+  {
+   "i": 4,
+   "t": "鉛",
+   "sentence": false
+  },
+  {
+   "i": 5,
+   "t": "国鉄",
+   "sentence": false
+  },
+  {
+   "i": 6,
+   "t": "あしたは あめが ふるそうです。",
+   "sentence": true
+  },
+  {
+   "i": 7,
+   "t": "この みちを まっすぐ いってください。",
+   "sentence": true
+  }
+ ]
+}
