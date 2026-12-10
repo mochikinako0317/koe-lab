@@ -10,7 +10,7 @@ Whisper, and a human listening test. Everything was designed, run and written up
 
 - Try it (browser): https://mochikinako0317.github.io/koe-lab/web/dist/
 - Listening test: https://mochikinako0317.github.io/koe-lab/web/listen/
-- Paired naturalness test: https://mochikinako0317.github.io/koe-lab/web/listen2/
+- Paired naturalness test (closed 2026-12-10, see REPORT 7.9): https://mochikinako0317.github.io/koe-lab/web/listen2/
 
 録音した声を一切使わず、**喉から唇までの管の物理シミュレーションだけで日本語を話させる**実験です。
 どんな管の形にすれば「か」や「す」に聞こえるかは、人が決めずに**音声認識を耳にして学習**させます。
@@ -42,7 +42,7 @@ node tools/build.mjs && open web/dist/index.html
 
 - 声の管（かなを打つと、声道の形と音が動く）: https://mochikinako0317.github.io/koe-lab/web/dist/
 - 聞き取りテスト（60 語、約 10 分）: https://mochikinako0317.github.io/koe-lab/web/listen/
-- 聞き比べテスト（30 組、約 5 分、どちらが人の声らしいか）: https://mochikinako0317.github.io/koe-lab/web/listen2/
+- 聞き比べテスト（30 組、どちらが人の声らしいか）: 2026-12-10 に終了（違いが聞き分けられなかったため。REPORT 7.9）
   - 集計は `python3 py/listen2_analyze.py data/listen2_results/`。
   - 回答は匿名で Cloudflare Workers + D1（`api/`）に送られます。名前・メール・IP アドレスなどは集めません（`docs/listen-api-design.md`）。
     管理者は `python3 py/fetch_responses.py` で `data/listen_results/`・`data/listen2_results/`（git に入れない）に取り出し、
