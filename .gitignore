@@ -14,3 +14,4 @@ data/listen_results/*
 !data/listen_results/.gitkeep
 data/listen2_results/*
 !data/listen2_results/.gitkeep
+.praat-lib/
